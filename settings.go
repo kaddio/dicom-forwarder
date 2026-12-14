@@ -18,6 +18,8 @@ type settings struct {
 	logLevel *string
 	port     *int
 	parallel *int
+	uiPort   *int
+	uiCode   *string
 }
 
 func envInt(key string, fallback int) int {
@@ -38,6 +40,8 @@ func defineSettings(fs *flag.FlagSet) settings {
 		aet:      fs.String("aet", envOr("KADDIO_AET", "KADDIO"), "AE title of this receiver (env KADDIO_AET)"),
 		spool:    fs.String("spool", envOr("KADDIO_SPOOL", defaultSpoolDir()), "spool directory (env KADDIO_SPOOL)"),
 		parallel: fs.Int("max-parallel", envInt("KADDIO_MAX_PARALLEL", 2), "number of simultaneous uploads (env KADDIO_MAX_PARALLEL)"),
+		uiPort:   fs.Int("ui-port", envInt("KADDIO_UI_PORT", 8080), "port of the local web interface on 127.0.0.1, 0 turns it off (env KADDIO_UI_PORT)"),
+		uiCode:   fs.String("ui-code", envOr("KADDIO_UI_CODE", ""), "access code needed to change settings in the web interface (env KADDIO_UI_CODE)"),
 		logLevel: fs.String("log-level", envOr("KADDIO_LOG_LEVEL", "info"), "debug, info, warn or error (env KADDIO_LOG_LEVEL)"),
 	}
 }

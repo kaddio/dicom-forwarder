@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaddio DICOM forwarder</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #f6f7f8; color: #1d2329; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  section { background: #fff; border: 1px solid #dfe3e6; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  dl { display: grid; grid-template-columns: 200px 1fr; gap: 6px 12px; margin: 0; }
+  dt { color: #5b6670; }
+  dd { margin: 0; word-break: break-word; }
+  label { display: block; margin: 10px 0 2px; color: #5b6670; }
+  input, select { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #c3cad0; border-radius: 6px; font: inherit; }
+  button { padding: 7px 14px; border: 1px solid #1f6feb; background: #1f6feb; color: #fff; border-radius: 6px; font: inherit; cursor: pointer; margin: 12px 8px 0 0; }
+  button.secondary { background: #fff; color: #1f6feb; }
+  button:disabled { opacity: .5; cursor: default; }
+  .ok { color: #1a7f37; } .bad { color: #b42318; } .muted { color: #5b6670; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #e6f4ea; color: #1a7f37; font-size: 13px; }
+  .badge.bad { background: #fde8e6; color: #b42318; }
+  #message { min-height: 1.4em; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-i18n="title">Kaddio DICOM forwarder</h1>
+
+  <section>
+    <h2 data-i18n="statusHeading">Status</h2>
+    <dl id="status"></dl>
+  </section>
+
+  <section>
+    <h2 data-i18n="machineHeading">Settings to enter in the ultrasound machine</h2>
+    <dl id="machine"></dl>
+  </section>
+
+  <section>
+    <h2 data-i18n="settingsHeading">Settings</h2>
+    <label for="code" data-i18n="code">Access code (shown in the program's console or log)</label>
+    <input id="code" type="password" autocomplete="off">
+    <label for="url" data-i18n="url">Kaddio address</label>
+    <input id="url" placeholder="https://api.kaddio.com">
+    <label for="token" data-i18n="token">Token (leave empty to keep the current one)</label>
+    <input id="token" type="password" autocomplete="off">
+    <label for="aet" data-i18n="aet">AE title of this receiver</label>
+    <input id="aet" maxlength="16">
+    <label for="port" data-i18n="port">DICOM port</label>
+    <input id="port" type="number" min="1" max="65535">
+    <label for="maxParallel" data-i18n="parallel">Simultaneous uploads</label>
+    <input id="maxParallel" type="number" min="1" max="16">
+    <label for="logLevel" data-i18n="logLevel">Log level</label>
+    <select id="logLevel"><option>debug</option><option>info</option><option>warn</option><option>error</option></select>
+    <button id="save" data-i18n="save">Save and restart</button>
+    <button id="check" class="secondary" data-i18n="check">Test connection</button>
+    <button id="retry" class="secondary" data-i18n="retry">Retry rejected files</button>
+    <button id="reset" class="secondary" data-i18n="reset">Remove saved settings</button>
+    <div id="message" role="status"></div>
+  </section>
+</main>
+<script>
+const text = {
+  en: {
+    title: "Kaddio DICOM forwarder", statusHeading: "Status", machineHeading: "Settings to enter in the ultrasound machine",
+    settingsHeading: "Settings", code: "Access code (shown in the program's console or log)", url: "Kaddio address",
+    token: "Token (leave empty to keep the current one)", aet: "AE title of this receiver", port: "DICOM port",
+    parallel: "Simultaneous uploads", logLevel: "Log level", save: "Save and restart", check: "Test connection",
+    retry: "Retry rejected files", reset: "Remove saved settings",
+    version: "Version", running: "Running since", queued: "Waiting to upload", rejected: "Rejected by Kaddio",
+    received: "Received from machines", lastReceived: "Last received", uploaded: "Uploaded", lastSuccess: "Last upload",
+    lastError: "Last error", connection: "Upload", paused: "Paused, check the token", active: "Active",
+    token_: "Token", savedEdits: "Settings saved here override flags and environment", never: "never",
+    host: "Host / IP", portLabel: "Port", aetLabel: "AE title", noAddress: "(no network address found)",
+    saved: "Saved. Restarting…", back: "Back online.", wrongCode: "Wrong access code.", needCode: "Enter the access code first.",
+    retried: "Files put back in the queue: ", resetDone: "Saved settings removed. Restarting…", failed: "Failed: ",
+    confirmReset: "Remove settings saved from this page?",
+    lockedHint: "Set with a command line flag, which wins over this page"
+  },
+  sv: {
+    title: "Kaddio DICOM-vidarebefordrare", statusHeading: "Status", machineHeading: "Inställningar att ange i ultraljudsmaskinen",
+    settingsHeading: "Inställningar", code: "Åtkomstkod (visas i programmets konsol eller logg)", url: "Kaddio-adress",
+    token: "Nyckel (lämna tomt för att behålla nuvarande)", aet: "AE-titel för den här mottagaren", port: "DICOM-port",
+    parallel: "Samtidiga uppladdningar", logLevel: "Loggnivå", save: "Spara och starta om", check: "Testa anslutning",
+    retry: "Försök igen med avvisade filer", reset: "Ta bort sparade inställningar",
+    version: "Version", running: "Igång sedan", queued: "Väntar på uppladdning", rejected: "Avvisade av Kaddio",
+    received: "Mottaget från maskiner", lastReceived: "Senast mottaget", uploaded: "Uppladdat", lastSuccess: "Senaste uppladdning",
+    lastError: "Senaste fel", connection: "Uppladdning", paused: "Pausad, kontrollera nyckeln", active: "Aktiv",
+    token_: "Nyckel", savedEdits: "Inställningar sparade här gäller före flaggor och miljövariabler", never: "aldrig",
+    host: "Värd / IP", portLabel: "Port", aetLabel: "AE-titel", noAddress: "(ingen nätverksadress hittades)",
+    saved: "Sparat. Startar om…", back: "Igång igen.", wrongCode: "Fel åtkomstkod.", needCode: "Ange åtkomstkoden först.",
+    retried: "Filer som lagts tillbaka i kön: ", resetDone: "Sparade inställningar borttagna. Startar om…", failed: "Misslyckades: ",
+    confirmReset: "Ta bort inställningar som sparats från den här sidan?",
+    lockedHint: "Satt med en kommandoradsflagga, som gäller före den här sidan"
+  }
+};
+const lang = (navigator.language || "en").toLowerCase().startsWith("sv") ? "sv" : "en";
+const t = key => text[lang][key] || text.en[key] || key;
+document.documentElement.lang = lang;
+document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+document.title = t("title");
+
+const $ = id => document.getElementById(id);
+const when = iso => iso ? new Date(iso).toLocaleString() : t("never");
+let filled = false;
+
+function row(list, label, value, cls) {
+  const dt = document.createElement("dt"); dt.textContent = label;
+  const dd = document.createElement("dd"); dd.textContent = value; if (cls) dd.className = cls;
+  list.append(dt, dd);
+}
+
+function render(s) {
+  const status = $("status"); status.replaceChildren();
+  row(status, t("version"), s.version);
+  row(status, t("running"), when(s.startedAt));
+  row(status, t("connection"), s.paused ? t("paused") : t("active"), s.paused ? "bad" : "ok");
+  row(status, t("queued"), s.queued);
+  row(status, t("rejected"), s.rejectedFiles, s.rejectedFiles ? "bad" : "");
+  row(status, t("received"), s.received);
+  row(status, t("lastReceived"), when(s.lastReceived));
+  row(status, t("uploaded"), s.uploaded);
+  row(status, t("lastSuccess"), when(s.lastSuccess));
+  row(status, t("lastError"), s.lastError || "-", s.lastError ? "bad" : "muted");
+  row(status, t("token_"), s.tokenPrefix);
+  if (s.hasSavedEdits) row(status, "", t("savedEdits"), "muted");
+  const machine = $("machine"); machine.replaceChildren();
+  if (!s.addresses.length) row(machine, t("host"), t("noAddress"));
+  s.addresses.forEach(ip => row(machine, t("host"), ip));
+  row(machine, t("portLabel"), s.port);
+  row(machine, t("aetLabel"), s.aet);
+  const inputs = { token: "token", url: "url", aet: "aet", port: "port", "max-parallel": "maxParallel", "log-level": "logLevel" };
+  Object.entries(inputs).forEach(([flagName, id]) => {
+    const locked = (s.locked || []).includes(flagName);
+    $(id).disabled = locked; $(id).title = locked ? t("lockedHint") : "";
+  });
+  if (!filled) {
+    $("url").value = s.url; $("aet").value = s.aet; $("port").value = s.port;
+    $("maxParallel").value = s.maxParallel; $("logLevel").value = s.logLevel; filled = true;
+  }
+}
+
+async function refresh() {
+  try { const r = await fetch("/api/status"); if (r.ok) render(await r.json()); } catch (e) { /* restarting */ }
+}
+
+function say(message, cls) { const el = $("message"); el.textContent = message; el.className = cls || ""; }
+
+async function call(path, body) {
+  const code = $("code").value;
+  if (!code) { say(t("needCode"), "bad"); return null; }
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Kaddio-Code": code }, body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { say(t("wrongCode"), "bad"); return null; }
+  if (!r.ok) { say(t("failed") + (data.error || r.status), "bad"); return null; }
+  return data;
+}
+
+function formValues() {
+  return { url: $("url").value, token: $("token").value, aet: $("aet").value, port: Number($("port").value),
+           maxParallel: Number($("maxParallel").value), logLevel: $("logLevel").value };
+}
+
+async function waitForRestart(doneMessage) {
+  filled = false;
+  for (let i = 0; i < 40; i++) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    try { const r = await fetch("/api/status"); if (r.ok) { render(await r.json()); say(doneMessage, "ok"); return; } } catch (e) { /* still restarting */ }
+  }
+}
+
+$("save").onclick = async () => {
+  if (await call("/api/settings", formValues())) { say(t("saved")); $("token").value = ""; await waitForRestart(t("back")); }
+};
+$("check").onclick = async () => {
+  const data = await call("/api/check", formValues());
+  if (data) say(data.message, data.ok ? "ok" : "bad");
+};
+$("retry").onclick = async () => {
+  const data = await call("/api/retry-rejected");
+  if (data) { say(t("retried") + data.requeued, "ok"); refresh(); }
+};
+$("reset").onclick = async () => {
+  if (!confirm(t("confirmReset"))) return;
+  if (await call("/api/settings/reset")) { say(t("resetDone")); await waitForRestart(t("back")); }
+};
+
+refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>

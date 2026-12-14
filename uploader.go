@@ -43,6 +43,11 @@ type uploader struct {
 	mu          sync.Mutex
 	states      map[string]*fileState
 	pausedUntil time.Time
+	uploaded    int64
+	rejected    int64
+	lastSuccess time.Time
+	lastError   string
+	lastErrorAt time.Time
 }
 
 func newUploader(baseURL, token string, sp *spool, parallel int, log *slog.Logger) *uploader {
@@ -150,6 +155,42 @@ func (u *uploader) record(path string, outcome uploadOutcome) {
 	}
 }
 
+type uploadStats struct {
+	Uploaded    int64
+	Rejected    int64
+	LastSuccess time.Time
+	LastError   string
+	LastErrorAt time.Time
+	Paused      bool
+}
+
+func (u *uploader) stats() uploadStats {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return uploadStats{
+		Uploaded: u.uploaded, Rejected: u.rejected,
+		LastSuccess: u.lastSuccess, LastError: u.lastError, LastErrorAt: u.lastErrorAt,
+		Paused: u.now().Before(u.pausedUntil),
+	}
+}
+
+func (u *uploader) noteOutcome(outcome uploadOutcome, err error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	switch outcome {
+	case outcomeDone:
+		u.uploaded++
+		u.lastSuccess = u.now()
+		u.lastError = ""
+	case outcomeRejected:
+		u.rejected++
+	}
+	if err != nil {
+		u.lastError = err.Error()
+		u.lastErrorAt = u.now()
+	}
+}
+
 func (u *uploader) paused() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -212,6 +253,7 @@ func (u *uploader) handle(ctx context.Context, path string) {
 	case outcomeRetry:
 		u.log.Warn("upload failed, will retry", "file", path, "err", err)
 	}
+	u.noteOutcome(outcome, err)
 	u.record(path, outcome)
 }
 

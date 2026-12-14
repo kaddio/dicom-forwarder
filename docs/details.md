@@ -104,3 +104,19 @@ The spool defaults to `/var/lib/kaddio-dicom-forwarder` (Linux),
 `%ProgramData%\KaddioDicomForwarder` (Windows). Re-running `install-service`
 updates the settings and restarts the service. `uninstall-service` keeps the spool.
 On Windows an inbound firewall rule for the port is added on a best-effort basis.
+
+## Web interface details
+
+- Listens on `127.0.0.1` only (`--ui-port`, default 8080) and refuses requests whose
+  `Host` header is not `127.0.0.1`, `localhost` or `[::1]` on that port.
+- Status is readable without a code and never shows the full token. Every change
+  (save settings, test connection, retry rejected, remove saved settings) is a
+  POST that needs the access code in the `X-Kaddio-Code` header. Without a
+  configured code nothing can be changed.
+- Settings saved from the page are written to `settings.conf` in the spool folder
+  (mode 0600) and win over environment variables and the config file, but not
+  over flags given on the command line (those fields are disabled in the page).
+  "Remove saved settings" deletes the file. Saving restarts the receiver inside
+  the process, so the service manager is not involved.
+- The spool folder and the web interface port are not editable from the page.
+- The page is in English and Swedish, picked from the browser language.

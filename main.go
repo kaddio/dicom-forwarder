@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -112,6 +114,17 @@ func main() {
 	os.Exit(run())
 }
 
+func randomAccessCode() string {
+	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+	random := make([]byte, 8)
+	_, _ = rand.Read(random)
+	code := make([]byte, len(random))
+	for i, b := range random {
+		code[i] = alphabet[int(b)%len(alphabet)]
+	}
+	return string(code)
+}
+
 func run() int {
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "install-service" || args[0] == "uninstall-service") {
@@ -127,49 +140,108 @@ func run() int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	token, url, port, aet := cfg.token, cfg.url, cfg.port, cfg.aet
-	spoolDir, parallel, level := cfg.spool, cfg.parallel, cfg.logLevel
 	if *showVersion {
 		fmt.Println(version)
 		return 0
 	}
-	if *token == "" {
-		fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
-		return 2
+	explicit := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	base := runConfig{
+		token: *cfg.token, url: *cfg.url, aet: *cfg.aet, logLevel: *cfg.logLevel,
+		port: *cfg.port, parallel: *cfg.parallel,
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(*level)}))
+	app := &application{
+		base: base, explicit: explicit, spoolDir: *cfg.spool, uiPort: *cfg.uiPort,
+		uiCode: *cfg.uiCode, reload: make(chan struct{}, 1),
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	if *check {
-		message, ok := checkConnection(ctx, *url, *token)
-		fmt.Println(message)
-		printMachineSettings(*aet, *port)
-		if !ok {
-			return 1
+	if app.uiPort > 0 && app.uiCode == "" {
+		app.uiCode = randomAccessCode()
+		app.announceCode = true
+	}
+	for {
+		effective := applySavedSettings(app.base, app.explicit, readSavedSettings(app.spoolDir))
+		if effective.token == "" {
+			fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
+			return 2
 		}
-		return 0
+		if *check {
+			message, ok := checkConnection(ctx, effective.url, effective.token)
+			fmt.Println(message)
+			printMachineSettings(effective.aet, effective.port)
+			if !ok {
+				return 1
+			}
+			return 0
+		}
+		reload, code := app.serveOnce(ctx, effective)
+		if !reload {
+			return code
+		}
 	}
+}
 
-	sp, err := openSpool(*spoolDir)
+type application struct {
+	base         runConfig
+	explicit     map[string]bool
+	spoolDir     string
+	uiPort       int
+	uiCode       string
+	announceCode bool
+	reload       chan struct{}
+}
+
+func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload bool, exitCode int) {
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(cfg.logLevel)}))
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	sp, err := openSpool(app.spoolDir)
 	if err != nil {
-		log.Error("cannot open spool", "dir", *spoolDir, "err", err)
-		return 1
+		log.Error("cannot open spool", "dir", app.spoolDir, "err", err)
+		return false, 1
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.port))
 	if err != nil {
-		log.Error("cannot listen", "port", *port, "err", err)
-		return 1
+		log.Error("cannot listen", "port", cfg.port, "err", err)
+		return false, 1
 	}
-	up := newUploader(*url, *token, sp, *parallel, log)
-	server := newSCP(*aet, sp, log)
-	log.Info("started", "version", version, "aet", *aet, "port", *port, "url", *url, "token", redactToken(*token), "spool", *spoolDir)
-	printMachineSettings(*aet, *port)
+	up := newUploader(cfg.url, cfg.token, sp, cfg.parallel, log)
+	server := newSCP(cfg.aet, sp, log)
+	log.Info("started", "version", version, "aet", cfg.aet, "port", cfg.port, "url", cfg.url, "token", redactToken(cfg.token), "spool", app.spoolDir)
+	printMachineSettings(cfg.aet, cfg.port)
+
+	uiDone := make(chan struct{})
+	if app.uiPort > 0 {
+		web := &ui{
+			cfg: cfg, spoolDir: app.spoolDir, spool: sp, uploader: up, port: app.uiPort,
+			code: app.uiCode, startedAt: time.Now(), log: log, locked: app.lockedSettings(),
+			reload: func() {
+				select {
+				case app.reload <- struct{}{}:
+				default:
+				}
+			},
+		}
+		if app.announceCode {
+			fmt.Printf("Web interface: http://127.0.0.1:%d  access code: %s\n", app.uiPort, app.uiCode)
+		} else {
+			fmt.Printf("Web interface: http://127.0.0.1:%d\n", app.uiPort)
+		}
+		go func() { web.serve(ctx); close(uiDone) }()
+	} else {
+		close(uiDone)
+	}
 
 	uploadDone := make(chan struct{})
 	go func() { up.run(ctx); close(uploadDone) }()
 	go func() {
-		<-ctx.Done()
+		select {
+		case <-app.reload:
+			reload = true
+		case <-ctx.Done():
+		}
+		cancel()
 		_ = ln.Close()
 	}()
 	if err := server.Serve(ln); err != nil {
@@ -178,5 +250,17 @@ func run() int {
 	log.Info("shutting down")
 	server.Shutdown(10 * time.Second)
 	<-uploadDone
-	return 0
+	<-uiDone
+	return reload && parent.Err() == nil, 0
+}
+
+func (app *application) lockedSettings() []string {
+	locked := []string{}
+	for flagName := range editableFlags {
+		if app.explicit[flagName] {
+			locked = append(locked, flagName)
+		}
+	}
+	sort.Strings(locked)
+	return locked
 }

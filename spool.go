@@ -16,6 +16,8 @@ type spool struct {
 	rejectedDir string
 	seq         atomic.Uint64
 	wake        chan struct{}
+	received    atomic.Int64
+	lastStored  atomic.Int64
 }
 
 func openSpool(root string) (*spool, error) {
@@ -97,6 +99,8 @@ func (w *storeWriter) Commit() (string, error) {
 		_ = os.Remove(w.tmp)
 		return "", err
 	}
+	w.spool.received.Add(1)
+	w.spool.lastStored.Store(time.Now().UnixNano())
 	select {
 	case w.spool.wake <- struct{}{}:
 	default:
@@ -120,4 +124,26 @@ func (s *spool) queued() ([]string, error) {
 
 func (s *spool) reject(path string) error {
 	return os.Rename(path, filepath.Join(s.rejectedDir, filepath.Base(path)))
+}
+
+func (s *spool) rejectedFiles() []string {
+	paths, _ := filepath.Glob(filepath.Join(s.rejectedDir, "*.dcm"))
+	return paths
+}
+
+func (s *spool) requeueRejected() (int, error) {
+	moved := 0
+	for _, path := range s.rejectedFiles() {
+		if err := os.Rename(path, filepath.Join(s.queueDir, filepath.Base(path))); err != nil {
+			return moved, err
+		}
+		moved++
+	}
+	if moved > 0 {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+	return moved, nil
 }

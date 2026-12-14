@@ -25,6 +25,8 @@ type serviceSettings struct {
 	logLevel string
 	port     int
 	parallel int
+	uiPort   int
+	uiCode   string
 }
 
 func (s serviceSettings) environment() [][2]string {
@@ -36,6 +38,8 @@ func (s serviceSettings) environment() [][2]string {
 		{"KADDIO_LOG_LEVEL", s.logLevel},
 		{"KADDIO_PORT", strconv.Itoa(s.port)},
 		{"KADDIO_MAX_PARALLEL", strconv.Itoa(s.parallel)},
+		{"KADDIO_UI_PORT", strconv.Itoa(s.uiPort)},
+		{"KADDIO_UI_CODE", s.uiCode},
 	}
 }
 
