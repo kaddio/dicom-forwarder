@@ -125,6 +125,14 @@ func randomAccessCode() string {
 	return string(code)
 }
 
+func configFromFlags(cfg settings) runConfig {
+	return runConfig{
+		token: *cfg.token, url: *cfg.url, aet: *cfg.aet, logLevel: *cfg.logLevel, spool: *cfg.spool,
+		uiCode: *cfg.uiCode, allowedIPs: *cfg.allowedIPs, allowedAETs: *cfg.allowedAETs,
+		port: *cfg.port, parallel: *cfg.parallel, uiPort: *cfg.uiPort, maxBackoff: *cfg.maxBackoff,
+	}
+}
+
 func run() int {
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "install-service" || args[0] == "uninstall-service") {
@@ -136,6 +144,7 @@ func run() int {
 	fs := flag.NewFlagSet("kaddio-dicom-forwarder", flag.ContinueOnError)
 	cfg := defineSettings(fs)
 	check := fs.Bool("check", false, "verify token and URL, print machine settings and exit")
+	openPage := fs.Bool("open", false, "open the web interface in the browser at start")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -146,27 +155,20 @@ func run() int {
 	}
 	explicit := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
-	base := runConfig{
-		token: *cfg.token, url: *cfg.url, aet: *cfg.aet, logLevel: *cfg.logLevel,
-		port: *cfg.port, parallel: *cfg.parallel,
-	}
+	base := configFromFlags(cfg)
 	app := &application{
-		base: base, explicit: explicit, spoolDir: *cfg.spool, uiPort: *cfg.uiPort,
-		uiCode: *cfg.uiCode, reload: make(chan struct{}, 1),
+		base: base, explicit: explicit, stateDir: base.spool, openPage: *openPage,
+		generatedCode: randomAccessCode(), reload: make(chan struct{}, 1),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if app.uiPort > 0 && app.uiCode == "" {
-		app.uiCode = randomAccessCode()
-		app.announceCode = true
-	}
 	for {
-		effective := applySavedSettings(app.base, app.explicit, readSavedSettings(app.spoolDir))
-		if effective.token == "" {
-			fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
-			return 2
-		}
+		effective := applySavedSettings(app.base, app.explicit, readSavedSettings(app.stateDir))
 		if *check {
+			if effective.token == "" {
+				fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
+				return 2
+			}
 			message, ok := checkConnection(ctx, effective.url, effective.token)
 			fmt.Println(message)
 			printMachineSettings(effective.aet, effective.port)
@@ -174,6 +176,10 @@ func run() int {
 				return 1
 			}
 			return 0
+		}
+		if effective.token == "" && effective.uiPort == 0 {
+			fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
+			return 2
 		}
 		reload, code := app.serveOnce(ctx, effective)
 		if !reload {
@@ -183,39 +189,100 @@ func run() int {
 }
 
 type application struct {
-	base         runConfig
-	explicit     map[string]bool
-	spoolDir     string
-	uiPort       int
-	uiCode       string
-	announceCode bool
-	reload       chan struct{}
+	base          runConfig
+	explicit      map[string]bool
+	stateDir      string
+	generatedCode string
+	openPage      bool
+	announced     bool
+	reload        chan struct{}
+}
+
+func isInteractive() bool {
+	in, errIn := os.Stdin.Stat()
+	out, errOut := os.Stdout.Stat()
+	return errIn == nil && errOut == nil && in.Mode()&os.ModeCharDevice != 0 && out.Mode()&os.ModeCharDevice != 0
+}
+
+func webAddress(port int, code string) string {
+	address := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	if code != "" {
+		address += "#code=" + code
+	}
+	return address
+}
+
+func (app *application) announceWebInterface(cfg runConfig, code string) {
+	shownCode := ""
+	if cfg.uiCode == "" {
+		shownCode = code
+	}
+	fmt.Printf("Web interface: %s\n", webAddress(cfg.uiPort, shownCode))
+	if shownCode != "" {
+		fmt.Printf("Access code for changing settings: %s\n", shownCode)
+	}
+	if !app.announced && (app.openPage || (cfg.token == "" && isInteractive())) {
+		if err := openBrowser(webAddress(cfg.uiPort, shownCode)); err != nil {
+			fmt.Println("Could not open the browser, open the address above yourself.")
+		}
+	}
+	app.announced = true
+}
+
+func (app *application) lockedSettings() []string {
+	locked := []string{}
+	for _, def := range settingDefs {
+		if app.explicit[def.flag] {
+			locked = append(locked, def.flag)
+		}
+	}
+	sort.Strings(locked)
+	return locked
 }
 
 func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload bool, exitCode int) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(cfg.logLevel)}))
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	sp, err := openSpool(app.spoolDir)
+	nets, err := parseAllowedNets(cfg.allowedIPs)
 	if err != nil {
-		log.Error("cannot open spool", "dir", app.spoolDir, "err", err)
+		log.Error("invalid allowed IP list", "err", err)
+		return false, 2
+	}
+	sp, err := openSpool(cfg.spool)
+	if err != nil {
+		log.Error("cannot open spool", "dir", cfg.spool, "err", err)
 		return false, 1
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.port))
-	if err != nil {
-		log.Error("cannot listen", "port", cfg.port, "err", err)
-		return false, 1
+	setupNeeded := cfg.token == ""
+	var ln net.Listener
+	if !setupNeeded {
+		ln, err = net.Listen("tcp", fmt.Sprintf(":%d", cfg.port))
+		if err != nil {
+			log.Error("cannot listen", "port", cfg.port, "err", err)
+			return false, 1
+		}
 	}
 	up := newUploader(cfg.url, cfg.token, sp, cfg.parallel, log)
+	up.maxBackoff = time.Duration(cfg.maxBackoff) * time.Second
 	server := newSCP(cfg.aet, sp, log)
-	log.Info("started", "version", version, "aet", cfg.aet, "port", cfg.port, "url", cfg.url, "token", redactToken(cfg.token), "spool", app.spoolDir)
-	printMachineSettings(cfg.aet, cfg.port)
+	server.setAccess(nets, splitList(cfg.allowedAETs))
+	if setupNeeded {
+		log.Warn("no token configured: open the web interface to finish the setup")
+	} else {
+		log.Info("started", "version", version, "aet", cfg.aet, "port", cfg.port, "url", cfg.url, "token", redactToken(cfg.token), "spool", cfg.spool)
+		printMachineSettings(cfg.aet, cfg.port)
+	}
 
 	uiDone := make(chan struct{})
-	if app.uiPort > 0 {
+	if cfg.uiPort > 0 {
+		code := cfg.uiCode
+		if code == "" {
+			code = app.generatedCode
+		}
 		web := &ui{
-			cfg: cfg, spoolDir: app.spoolDir, spool: sp, uploader: up, port: app.uiPort,
-			code: app.uiCode, startedAt: time.Now(), log: log, locked: app.lockedSettings(),
+			cfg: cfg, stateDir: app.stateDir, spool: sp, uploader: up, port: cfg.uiPort,
+			code: code, setupNeeded: setupNeeded, startedAt: time.Now(), log: log, locked: app.lockedSettings(),
 			reload: func() {
 				select {
 				case app.reload <- struct{}{}:
@@ -223,17 +290,24 @@ func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload
 				}
 			},
 		}
-		if app.announceCode {
-			fmt.Printf("Web interface: http://127.0.0.1:%d  access code: %s\n", app.uiPort, app.uiCode)
-		} else {
-			fmt.Printf("Web interface: http://127.0.0.1:%d\n", app.uiPort)
-		}
+		app.announceWebInterface(cfg, code)
 		go func() { web.serve(ctx); close(uiDone) }()
 	} else {
 		close(uiDone)
 	}
 
 	uploadDone := make(chan struct{})
+	if setupNeeded {
+		close(uploadDone)
+		select {
+		case <-app.reload:
+			reload = true
+		case <-ctx.Done():
+		}
+		cancel()
+		<-uiDone
+		return reload && parent.Err() == nil, 0
+	}
 	go func() { up.run(ctx); close(uploadDone) }()
 	go func() {
 		select {
@@ -252,15 +326,4 @@ func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload
 	<-uploadDone
 	<-uiDone
 	return reload && parent.Err() == nil, 0
-}
-
-func (app *application) lockedSettings() []string {
-	locked := []string{}
-	for flagName := range editableFlags {
-		if app.explicit[flagName] {
-			locked = append(locked, flagName)
-		}
-	}
-	sort.Strings(locked)
-	return locked
 }

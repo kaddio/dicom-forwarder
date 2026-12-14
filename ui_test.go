@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,9 +23,9 @@ func newTestUI(t *testing.T) (*ui, *atomic.Int32) {
 	}
 	reloads := &atomic.Int32{}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
-	cfg := runConfig{token: "tok-secret-1", url: "https://api.kaddio.com", aet: "KADDIO", logLevel: "info", port: 11112, parallel: 2}
+	cfg := runConfig{token: "tok-secret-1", url: "https://api.kaddio.com", aet: "KADDIO", logLevel: "info", port: 11112, parallel: 2, spool: dir, uiPort: 8080, uiCode: "letmein", maxBackoff: 300}
 	return &ui{
-		cfg: cfg, spoolDir: dir, spool: sp, uploader: newUploader(cfg.url, cfg.token, sp, 2, log),
+		cfg: cfg, stateDir: dir, spool: sp, uploader: newUploader(cfg.url, cfg.token, sp, 2, log),
 		port: 8080, code: "letmein", startedAt: time.Now(), log: log,
 		reload: func() { reloads.Add(1) },
 	}, reloads
@@ -86,7 +87,7 @@ func TestOtherHostHeadersAreRefused(t *testing.T) {
 
 func TestChangingThingsNeedsThePostMethodAndTheAccessCode(t *testing.T) {
 	u, reloads := newTestUI(t)
-	valid := settingsRequest{URL: "https://x.example", AET: "A", Port: 11113, MaxParallel: 3, LogLevel: "debug"}
+	valid := settingsRequest{URL: "https://x.example", AET: "A", Port: 11113, MaxParallel: 3, LogLevel: "debug", UIPort: 8080, MaxBackoff: 300}
 	if rec := do(t, u, "GET", "/api/settings", "127.0.0.1:8080", "letmein", nil); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET should be refused, got %d", rec.Code)
 	}
@@ -95,7 +96,7 @@ func TestChangingThingsNeedsThePostMethodAndTheAccessCode(t *testing.T) {
 			t.Errorf("code %q should be refused, got %d", code, rec.Code)
 		}
 	}
-	if len(readSavedSettings(u.spoolDir)) != 0 || reloads.Load() != 0 {
+	if len(readSavedSettings(u.stateDir)) != 0 || reloads.Load() != 0 {
 		t.Fatal("nothing may change without the code")
 	}
 }
@@ -110,16 +111,16 @@ func TestNoAccessCodeMeansNothingCanBeChanged(t *testing.T) {
 
 func TestSavingSettingsWritesTheFileKeepsTokenAndReloads(t *testing.T) {
 	u, reloads := newTestUI(t)
-	body := settingsRequest{URL: "https://x.example", AET: "NEWAET", Port: 11113, MaxParallel: 3, LogLevel: "debug"}
+	body := settingsRequest{URL: "https://x.example", AET: "NEWAET", Port: 11113, MaxParallel: 3, LogLevel: "debug", UIPort: 8081, MaxBackoff: 60, AllowedIPs: "192.168.1.0/24", AllowedAETs: "GE1,GE2"}
 	rec := do(t, u, "POST", "/api/settings", "127.0.0.1:8080", "letmein", body)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
-	saved := readSavedSettings(u.spoolDir)
-	if saved["KADDIO_TOKEN"] != "tok-secret-1" || saved["KADDIO_AET"] != "NEWAET" || saved["KADDIO_PORT"] != "11113" {
+	saved := readSavedSettings(u.stateDir)
+	if saved["KADDIO_TOKEN"] != "tok-secret-1" || saved["KADDIO_AET"] != "NEWAET" || saved["KADDIO_PORT"] != "11113" || saved["KADDIO_UI_PORT"] != "8081" || saved["KADDIO_ALLOWED_IPS"] != "192.168.1.0/24" {
 		t.Fatalf("unexpected saved settings %v", saved)
 	}
-	info, _ := os.Stat(savedSettingsPath(u.spoolDir))
+	info, _ := os.Stat(savedSettingsPath(u.stateDir))
 	if info.Mode().Perm() != 0o600 {
 		t.Errorf("settings file mode %o", info.Mode().Perm())
 	}
@@ -131,33 +132,45 @@ func TestSavingSettingsWritesTheFileKeepsTokenAndReloads(t *testing.T) {
 
 func TestInvalidSettingsAreRejectedAndNotSaved(t *testing.T) {
 	u, _ := newTestUI(t)
+	ok := settingsRequest{URL: "https://x", AET: "A", Port: 11113, MaxParallel: 2, LogLevel: "info", UIPort: 8080, MaxBackoff: 300}
+	with := func(change func(*settingsRequest)) settingsRequest {
+		body := ok
+		change(&body)
+		return body
+	}
 	bad := []settingsRequest{
-		{URL: "ftp://x", AET: "A", Port: 11113, MaxParallel: 2, LogLevel: "info"},
-		{URL: "https://x", AET: "", Port: 11113, MaxParallel: 2, LogLevel: "info"},
-		{URL: "https://x", AET: "THIS-AE-TITLE-IS-FAR-TOO-LONG", Port: 11113, MaxParallel: 2, LogLevel: "info"},
-		{URL: "https://x", AET: "A", Port: 0, MaxParallel: 2, LogLevel: "info"},
-		{URL: "https://x", AET: "A", Port: 70000, MaxParallel: 2, LogLevel: "info"},
-		{URL: "https://x", AET: "A", Port: 8080, MaxParallel: 2, LogLevel: "info"},
-		{URL: "https://x", AET: "A", Port: 11113, MaxParallel: 0, LogLevel: "info"},
-		{URL: "https://x", AET: "A", Port: 11113, MaxParallel: 2, LogLevel: "loud"},
+		with(func(b *settingsRequest) { b.URL = "ftp://x" }),
+		with(func(b *settingsRequest) { b.AET = "" }),
+		with(func(b *settingsRequest) { b.AET = "THIS-AE-TITLE-IS-FAR-TOO-LONG" }),
+		with(func(b *settingsRequest) { b.Port = 0 }),
+		with(func(b *settingsRequest) { b.Port = 70000 }),
+		with(func(b *settingsRequest) { b.Port = 8080 }),
+		with(func(b *settingsRequest) { b.MaxParallel = 0 }),
+		with(func(b *settingsRequest) { b.LogLevel = "loud" }),
+		with(func(b *settingsRequest) { b.AllowedIPs = "not-an-ip" }),
+		with(func(b *settingsRequest) { b.AllowedAETs = "THIS-AE-TITLE-IS-FAR-TOO-LONG" }),
+		with(func(b *settingsRequest) { b.MaxBackoff = 1 }),
+		with(func(b *settingsRequest) { b.UICode = "ab" }),
+		with(func(b *settingsRequest) { b.UIPort = 70000 }),
+		with(func(b *settingsRequest) { b.Spool = "/proc/definitely/not/writable" }),
 	}
 	for i, body := range bad {
 		if rec := do(t, u, "POST", "/api/settings", "127.0.0.1:8080", "letmein", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("case %d: expected 400, got %d", i, rec.Code)
 		}
 	}
-	if len(readSavedSettings(u.spoolDir)) != 0 {
+	if len(readSavedSettings(u.stateDir)) != 0 {
 		t.Fatal("invalid settings must not be saved")
 	}
 }
 
 func TestResetRemovesSavedSettings(t *testing.T) {
 	u, _ := newTestUI(t)
-	_ = writeSavedSettings(u.spoolDir, map[string]string{"KADDIO_AET": "X"})
+	_ = writeSavedSettings(u.stateDir, map[string]string{"KADDIO_AET": "X"})
 	if rec := do(t, u, "POST", "/api/settings/reset", "127.0.0.1:8080", "letmein", nil); rec.Code != 200 {
 		t.Fatalf("status %d", rec.Code)
 	}
-	if len(readSavedSettings(u.spoolDir)) != 0 {
+	if len(readSavedSettings(u.stateDir)) != 0 {
 		t.Fatal("saved settings should be gone")
 	}
 }
@@ -206,5 +219,67 @@ func TestUploaderStatsTrackSuccessAndErrors(t *testing.T) {
 	u.uploader.noteOutcome(outcomeDone, nil)
 	if s := u.uploader.stats(); s.LastError != "" || s.Uploaded != 1 || s.LastSuccess.IsZero() {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAllowListsParseAddressesAndNetworks(t *testing.T) {
+	nets, err := parseAllowedNets("192.168.1.0/24, 10.0.0.5 ; ::1")
+	if err != nil || len(nets) != 3 {
+		t.Fatalf("nets=%v err=%v", nets, err)
+	}
+	server := newSCP("KADDIO", nil, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	server.setAccess(nets, []string{"ge1", "Philips"})
+	allowed := []string{"192.168.1.77", "10.0.0.5"}
+	denied := []string{"192.168.2.1", "10.0.0.6", "8.8.8.8"}
+	for _, ip := range allowed {
+		if !server.ipAllowed(&net.TCPAddr{IP: net.ParseIP(ip)}) {
+			t.Errorf("%s should be allowed", ip)
+		}
+	}
+	for _, ip := range denied {
+		if server.ipAllowed(&net.TCPAddr{IP: net.ParseIP(ip)}) {
+			t.Errorf("%s should be refused", ip)
+		}
+	}
+	if !server.aetAllowed("GE1") || !server.aetAllowed("philips") || server.aetAllowed("OTHER") {
+		t.Error("AE title list should be case-insensitive and exclusive")
+	}
+}
+
+func TestEmptyAllowListsAllowEveryone(t *testing.T) {
+	server := newSCP("KADDIO", nil, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	if !server.ipAllowed(&net.TCPAddr{IP: net.ParseIP("8.8.8.8")}) || !server.aetAllowed("ANY") {
+		t.Fatal("no lists means no restriction")
+	}
+	if _, err := parseAllowedNets("300.1.1.1"); err == nil {
+		t.Fatal("bad address must be an error")
+	}
+}
+
+func TestSavedSettingsCanClearAValueButNotAnExplicitFlag(t *testing.T) {
+	base := runConfig{allowedIPs: "10.0.0.0/8", allowedAETs: "A", spool: "/s"}
+	saved := map[string]string{"KADDIO_ALLOWED_IPS": "", "KADDIO_ALLOWED_AETS": ""}
+	got := applySavedSettings(base, map[string]bool{"allowed-aets": true}, saved)
+	if got.allowedIPs != "" || got.allowedAETs != "A" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestSetupModeStatusHasNoTokenPrefix(t *testing.T) {
+	u, _ := newTestUI(t)
+	u.cfg.token = ""
+	u.setupNeeded = true
+	status := u.status()
+	if !status.SetupNeeded || status.TokenPrefix != "" {
+		t.Fatalf("%+v", status)
+	}
+}
+
+func TestWebAddressCarriesTheCodeInTheFragment(t *testing.T) {
+	if got := webAddress(8080, "abc"); got != "http://127.0.0.1:8080/#code=abc" {
+		t.Fatal(got)
+	}
+	if got := webAddress(8080, ""); got != "http://127.0.0.1:8080/" {
+		t.Fatal(got)
 	}
 }

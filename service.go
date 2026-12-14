@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 type step struct {
@@ -277,6 +279,10 @@ func runServiceCommand(command string, args []string) int {
 		parallel: *cfg.parallel,
 		uiPort:   *cfg.uiPort,
 		uiCode:   uiCode,
+
+		allowedIPs:  *cfg.allowedIPs,
+		allowedAETs: *cfg.allowedAETs,
+		maxBackoff:  *cfg.maxBackoff,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -286,9 +292,27 @@ func runServiceCommand(command string, args []string) int {
 	if code == 0 && !*dryRun {
 		fmt.Println("Installed. The forwarder starts automatically at boot.")
 		if *cfg.uiPort > 0 {
-			fmt.Printf("Web interface: http://127.0.0.1:%d  access code: %s\n", *cfg.uiPort, uiCode)
-			fmt.Println("Keep the access code: it is needed to change settings in the web interface.")
+			address := webAddress(*cfg.uiPort, uiCode)
+			fmt.Printf("Web interface: %s\n", address)
+			fmt.Printf("Access code for changing settings: %s (keep it)\n", uiCode)
+			offerToOpen(address)
 		}
 	}
 	return code
+}
+
+func offerToOpen(address string) {
+	if !isInteractive() {
+		return
+	}
+	fmt.Print("Open the web interface in your browser now? [Y/n] ")
+	answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	if answer != "" && answer != "y" && answer != "yes" && answer != "j" && answer != "ja" {
+		return
+	}
+	time.Sleep(2 * time.Second)
+	if err := openBrowser(address); err != nil {
+		fmt.Println("Could not open the browser, open the address above yourself.")
+	}
 }

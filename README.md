@@ -47,12 +47,15 @@ are not code-signed.
 ## Web interface
 
 While running, the program serves a status and settings page on this computer
-only: <http://127.0.0.1:8080>. It shows the queue, uploads and errors, the
-address/port/AE title to enter in the machine, and lets you change the Kaddio
-address, token, port, AE title and more, test the connection, and retry rejected
-files. Changing settings needs an access code: set `--ui-code` (or `KADDIO_UI_CODE`),
-otherwise a random code is printed in the console at start. `install-service`
-generates one and prints it. Use `--ui-port 0` to turn the page off.
+only: <http://127.0.0.1:8080>. The address is printed when the program starts
+and when `install-service` finishes (which also offers to open it). Started by
+hand without a token, it opens the page for you so you can finish the setup there.
+
+Everything can be configured on the page: Kaddio address, token, DICOM port,
+AE title, which IP addresses and AE titles may send, upload settings, spool
+folder, log level, and the page's own port and access code. Changing settings
+needs the access code: set `--ui-code` (or `KADDIO_UI_CODE`), otherwise a random
+code is printed at start. `--ui-port 0` turns the page off.
 
 Run `kaddio-dicom-forwarder --help` for all options (`--url`, `--port`, `--aet`,
 `--spool`, ...). More in [docs/details.md](docs/details.md).

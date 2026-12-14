@@ -118,5 +118,8 @@ On Windows an inbound firewall rule for the port is added on a best-effort basis
   over flags given on the command line (those fields are disabled in the page).
   "Remove saved settings" deletes the file. Saving restarts the receiver inside
   the process, so the service manager is not involved.
-- The spool folder and the web interface port are not editable from the page.
+- Every setting can be edited on the page, including the spool folder and the page's own port and access code. Without a token the receiver does not start and the page shows a setup banner; saving a token starts it.
+- `--allowed-ips` (addresses or CIDR networks) and `--allowed-aets` limit who may send: other addresses are disconnected, other calling AE titles are rejected.
+- `--max-backoff` is the longest delay in seconds between upload retries.
+- `--open` opens the page in the browser at start.
 - The page is in English and Swedish, picked from the browser language.

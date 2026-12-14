@@ -27,10 +27,14 @@ type serviceSettings struct {
 	parallel int
 	uiPort   int
 	uiCode   string
+
+	allowedIPs  string
+	allowedAETs string
+	maxBackoff  int
 }
 
 func (s serviceSettings) environment() [][2]string {
-	return [][2]string{
+	pairs := [][2]string{
 		{"KADDIO_TOKEN", s.token},
 		{"KADDIO_URL", s.url},
 		{"KADDIO_AET", s.aet},
@@ -40,7 +44,17 @@ func (s serviceSettings) environment() [][2]string {
 		{"KADDIO_MAX_PARALLEL", strconv.Itoa(s.parallel)},
 		{"KADDIO_UI_PORT", strconv.Itoa(s.uiPort)},
 		{"KADDIO_UI_CODE", s.uiCode},
+		{"KADDIO_ALLOWED_IPS", s.allowedIPs},
+		{"KADDIO_ALLOWED_AETS", s.allowedAETs},
+		{"KADDIO_MAX_BACKOFF", strconv.Itoa(s.maxBackoff)},
 	}
+	var set [][2]string
+	for _, pair := range pairs {
+		if pair[1] != "" {
+			set = append(set, pair)
+		}
+	}
+	return set
 }
 
 func quoteIfNeeded(value string) string {

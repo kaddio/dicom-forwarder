@@ -19,16 +19,17 @@ var uiPage []byte
 const accessCodeHeader = "X-Kaddio-Code"
 
 type ui struct {
-	cfg       runConfig
-	spoolDir  string
-	spool     *spool
-	uploader  *uploader
-	port      int
-	code      string
-	startedAt time.Time
-	reload    func()
-	log       *slog.Logger
-	locked    []string
+	cfg         runConfig
+	stateDir    string
+	spool       *spool
+	uploader    *uploader
+	port        int
+	code        string
+	setupNeeded bool
+	startedAt   time.Time
+	reload      func()
+	log         *slog.Logger
+	locked      []string
 }
 
 type statusResponse struct {
@@ -39,6 +40,11 @@ type statusResponse struct {
 	Port          int      `json:"port"`
 	Parallel      int      `json:"maxParallel"`
 	LogLevel      string   `json:"logLevel"`
+	Spool         string   `json:"spool"`
+	UIPort        int      `json:"uiPort"`
+	AllowedIPs    string   `json:"allowedIps"`
+	AllowedAETs   string   `json:"allowedAets"`
+	MaxBackoff    int      `json:"maxBackoff"`
 	TokenPrefix   string   `json:"tokenPrefix"`
 	Addresses     []string `json:"addresses"`
 	Queued        int      `json:"queued"`
@@ -50,6 +56,7 @@ type statusResponse struct {
 	LastError     string   `json:"lastError"`
 	Paused        bool     `json:"paused"`
 	HasSavedEdits bool     `json:"hasSavedEdits"`
+	SetupNeeded   bool     `json:"setupNeeded"`
 	Locked        []string `json:"locked"`
 }
 
@@ -67,16 +74,21 @@ func (u *ui) status() statusResponse {
 	if nanos := u.spool.lastStored.Load(); nanos > 0 {
 		lastReceived = time.Unix(0, nanos)
 	}
-	_, saved := readSavedSettingsIfAny(u.spoolDir)
+	_, saved := readSavedSettingsIfAny(u.stateDir)
+	tokenPrefix := ""
+	if u.cfg.token != "" {
+		tokenPrefix = redactToken(u.cfg.token)
+	}
 	return statusResponse{
 		Version: version, StartedAt: formatTime(u.startedAt), URL: u.cfg.url, AET: u.cfg.aet,
-		Port: u.cfg.port, Parallel: u.cfg.parallel, LogLevel: u.cfg.logLevel,
-		TokenPrefix: redactToken(u.cfg.token), Addresses: localIPv4Addresses(),
+		Port: u.cfg.port, Parallel: u.cfg.parallel, LogLevel: u.cfg.logLevel, Spool: u.cfg.spool,
+		UIPort: u.cfg.uiPort, AllowedIPs: u.cfg.allowedIPs, AllowedAETs: u.cfg.allowedAETs,
+		MaxBackoff: u.cfg.maxBackoff, TokenPrefix: tokenPrefix, Addresses: localIPv4Addresses(),
 		Queued: len(queued), RejectedFiles: len(u.spool.rejectedFiles()),
 		Received: u.spool.received.Load(), LastReceived: formatTime(lastReceived),
 		Uploaded: stats.Uploaded, LastSuccess: formatTime(stats.LastSuccess),
 		LastError: stats.LastError, Paused: stats.Paused, HasSavedEdits: saved,
-		Locked: u.locked,
+		SetupNeeded: u.setupNeeded, Locked: u.locked,
 	}
 }
 
@@ -130,8 +142,34 @@ type settingsRequest struct {
 	URL         string `json:"url"`
 	AET         string `json:"aet"`
 	LogLevel    string `json:"logLevel"`
+	Spool       string `json:"spool"`
+	UICode      string `json:"uiCode"`
+	AllowedIPs  string `json:"allowedIps"`
+	AllowedAETs string `json:"allowedAets"`
 	Port        int    `json:"port"`
 	MaxParallel int    `json:"maxParallel"`
+	UIPort      int    `json:"uiPort"`
+	MaxBackoff  int    `json:"maxBackoff"`
+}
+
+func (u *ui) nextConfig(body settingsRequest) runConfig {
+	next := runConfig{
+		token: strings.TrimSpace(body.Token), url: strings.TrimSpace(body.URL),
+		aet: strings.TrimSpace(body.AET), logLevel: strings.TrimSpace(body.LogLevel),
+		spool: strings.TrimSpace(body.Spool), uiCode: strings.TrimSpace(body.UICode),
+		allowedIPs: strings.TrimSpace(body.AllowedIPs), allowedAETs: strings.TrimSpace(body.AllowedAETs),
+		port: body.Port, parallel: body.MaxParallel, uiPort: body.UIPort, maxBackoff: body.MaxBackoff,
+	}
+	if next.token == "" {
+		next.token = u.cfg.token
+	}
+	if next.uiCode == "" {
+		next.uiCode = u.code
+	}
+	if next.spool == "" {
+		next.spool = u.cfg.spool
+	}
+	return next
 }
 
 func (u *ui) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -140,29 +178,26 @@ func (u *ui) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	next := runConfig{
-		token: strings.TrimSpace(body.Token), url: strings.TrimSpace(body.URL),
-		aet: strings.TrimSpace(body.AET), logLevel: strings.TrimSpace(body.LogLevel),
-		port: body.Port, parallel: body.MaxParallel,
-	}
-	if next.token == "" {
-		next.token = u.cfg.token
-	}
-	if err := validateRunConfig(next, u.port); err != nil {
+	next := u.nextConfig(body)
+	if err := validateRunConfig(next); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := writeSavedSettings(u.spoolDir, next.saved()); err != nil {
+	if err := checkWritableDir(next.spool); err != nil {
+		writeError(w, http.StatusBadRequest, "cannot use the spool folder: "+err.Error())
+		return
+	}
+	if err := writeSavedSettings(u.stateDir, next.saved()); err != nil {
 		writeError(w, http.StatusInternalServerError, "cannot save settings: "+err.Error())
 		return
 	}
-	u.log.Info("settings changed from the web interface", "url", next.url, "port", next.port, "aet", next.aet)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	u.log.Info("settings changed from the web interface", "url", next.url, "port", next.port, "aet", next.aet, "uiPort", next.uiPort)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "uiPort": next.uiPort})
 	u.reloadSoon()
 }
 
 func (u *ui) handleReset(w http.ResponseWriter, _ *http.Request) {
-	if err := clearSavedSettings(u.spoolDir); err != nil {
+	if err := clearSavedSettings(u.stateDir); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

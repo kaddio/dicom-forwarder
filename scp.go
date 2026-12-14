@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,6 +18,8 @@ type scp struct {
 	artimTimeout    time.Duration
 	idleTimeout     time.Duration
 	maxAssociations int
+	allowedNets     []*net.IPNet
+	allowedAETs     map[string]bool
 
 	sem   chan struct{}
 	wg    sync.WaitGroup
@@ -39,6 +42,34 @@ func newSCP(aet string, sp *spool, log *slog.Logger) *scp {
 	return s
 }
 
+func (s *scp) setAccess(nets []*net.IPNet, aets []string) {
+	s.allowedNets = nets
+	s.allowedAETs = map[string]bool{}
+	for _, aet := range aets {
+		s.allowedAETs[strings.ToUpper(aet)] = true
+	}
+}
+
+func (s *scp) ipAllowed(addr net.Addr) bool {
+	if len(s.allowedNets) == 0 {
+		return true
+	}
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return false
+	}
+	for _, network := range s.allowedNets {
+		if network.Contains(tcp.IP) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *scp) aetAllowed(calling string) bool {
+	return len(s.allowedAETs) == 0 || s.allowedAETs[strings.ToUpper(calling)]
+}
+
 func (s *scp) Serve(ln net.Listener) error {
 	for {
 		conn, err := ln.Accept()
@@ -47,6 +78,11 @@ func (s *scp) Serve(ln net.Listener) error {
 				return nil
 			}
 			return err
+		}
+		if !s.ipAllowed(conn.RemoteAddr()) {
+			s.log.Warn("connection refused, address not allowed", "remote", conn.RemoteAddr().String())
+			_ = conn.Close()
+			continue
 		}
 		select {
 		case s.sem <- struct{}{}:
@@ -138,6 +174,11 @@ func (s *scp) handle(conn net.Conn) {
 	if rq.appContext != uidAppContext {
 		_ = writePDU(conn, pduAssociateRJ, buildAssociateRJ(1, 1, 2))
 		s.log.Warn("unsupported application context", "remote", remote, "context", rq.appContext)
+		return
+	}
+	if !s.aetAllowed(rq.callingAE()) {
+		_ = writePDU(conn, pduAssociateRJ, buildAssociateRJ(1, 1, 3))
+		s.log.Warn("association refused, calling AE title not allowed", "remote", remote, "calling", rq.callingAE())
 		return
 	}
 	results := negotiate(rq)

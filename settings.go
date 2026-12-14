@@ -11,15 +11,18 @@ import (
 )
 
 type settings struct {
-	token    *string
-	url      *string
-	aet      *string
-	spool    *string
-	logLevel *string
-	port     *int
-	parallel *int
-	uiPort   *int
-	uiCode   *string
+	token       *string
+	url         *string
+	aet         *string
+	spool       *string
+	logLevel    *string
+	uiCode      *string
+	allowedIPs  *string
+	allowedAETs *string
+	port        *int
+	parallel    *int
+	uiPort      *int
+	maxBackoff  *int
 }
 
 func envInt(key string, fallback int) int {
@@ -34,15 +37,18 @@ func envInt(key string, fallback int) int {
 func defineSettings(fs *flag.FlagSet) settings {
 	fs.String("config", "", "file with KADDIO_* settings, one KEY=VALUE per line")
 	return settings{
-		token:    fs.String("token", envOr("KADDIO_TOKEN", ""), "Kaddio imaging token (env KADDIO_TOKEN)"),
-		url:      fs.String("url", envOr("KADDIO_URL", defaultURL), "Kaddio base URL (env KADDIO_URL)"),
-		port:     fs.Int("port", envInt("KADDIO_PORT", 11112), "DICOM port to listen on (env KADDIO_PORT)"),
-		aet:      fs.String("aet", envOr("KADDIO_AET", "KADDIO"), "AE title of this receiver (env KADDIO_AET)"),
-		spool:    fs.String("spool", envOr("KADDIO_SPOOL", defaultSpoolDir()), "spool directory (env KADDIO_SPOOL)"),
-		parallel: fs.Int("max-parallel", envInt("KADDIO_MAX_PARALLEL", 2), "number of simultaneous uploads (env KADDIO_MAX_PARALLEL)"),
-		uiPort:   fs.Int("ui-port", envInt("KADDIO_UI_PORT", 8080), "port of the local web interface on 127.0.0.1, 0 turns it off (env KADDIO_UI_PORT)"),
-		uiCode:   fs.String("ui-code", envOr("KADDIO_UI_CODE", ""), "access code needed to change settings in the web interface (env KADDIO_UI_CODE)"),
-		logLevel: fs.String("log-level", envOr("KADDIO_LOG_LEVEL", "info"), "debug, info, warn or error (env KADDIO_LOG_LEVEL)"),
+		token:       fs.String("token", envOr("KADDIO_TOKEN", ""), "Kaddio imaging token (env KADDIO_TOKEN)"),
+		url:         fs.String("url", envOr("KADDIO_URL", defaultURL), "Kaddio base URL (env KADDIO_URL)"),
+		port:        fs.Int("port", envInt("KADDIO_PORT", 11112), "DICOM port to listen on (env KADDIO_PORT)"),
+		aet:         fs.String("aet", envOr("KADDIO_AET", "KADDIO"), "AE title of this receiver (env KADDIO_AET)"),
+		spool:       fs.String("spool", envOr("KADDIO_SPOOL", defaultSpoolDir()), "spool directory (env KADDIO_SPOOL)"),
+		parallel:    fs.Int("max-parallel", envInt("KADDIO_MAX_PARALLEL", 2), "number of simultaneous uploads (env KADDIO_MAX_PARALLEL)"),
+		uiPort:      fs.Int("ui-port", envInt("KADDIO_UI_PORT", 8080), "port of the local web interface on 127.0.0.1, 0 turns it off (env KADDIO_UI_PORT)"),
+		uiCode:      fs.String("ui-code", envOr("KADDIO_UI_CODE", ""), "access code needed to change settings in the web interface (env KADDIO_UI_CODE)"),
+		allowedIPs:  fs.String("allowed-ips", envOr("KADDIO_ALLOWED_IPS", ""), "only accept connections from these IP addresses or networks, comma separated (env KADDIO_ALLOWED_IPS)"),
+		allowedAETs: fs.String("allowed-aets", envOr("KADDIO_ALLOWED_AETS", ""), "only accept these calling AE titles, comma separated (env KADDIO_ALLOWED_AETS)"),
+		maxBackoff:  fs.Int("max-backoff", envInt("KADDIO_MAX_BACKOFF", 300), "longest delay in seconds between upload retries (env KADDIO_MAX_BACKOFF)"),
+		logLevel:    fs.String("log-level", envOr("KADDIO_LOG_LEVEL", "info"), "debug, info, warn or error (env KADDIO_LOG_LEVEL)"),
 	}
 }
 
