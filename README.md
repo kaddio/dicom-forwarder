@@ -68,7 +68,7 @@ file to `rejected/`; 401/403 pauses uploading for a minute and keeps all files.
 | Flag | Env | Default |
 |---|---|---|
 | `--token` | `KADDIO_TOKEN` | required |
-| `--url` | `KADDIO_URL` | `https://app.kaddio.com` |
+| `--url` | `KADDIO_URL` | `https://api.kaddio.com` |
 | `--port` | | `11112` |
 | `--aet` | `KADDIO_AET` | `KADDIO` |
 | `--spool` | `KADDIO_SPOOL` | `%ProgramData%\KaddioDicomForwarder` on Windows, user cache dir elsewhere |

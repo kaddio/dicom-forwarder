@@ -18,7 +18,7 @@ import (
 
 var version = "dev"
 
-const defaultURL = "https://app.kaddio.com"
+const defaultURL = "https://api.kaddio.com"
 
 func envOr(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
