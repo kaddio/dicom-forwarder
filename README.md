@@ -4,6 +4,27 @@ Small command line program that receives DICOM images from ultrasound machines
 (Storage SCP, C-STORE and C-ECHO) and forwards them to Kaddio over HTTPS.
 Static binary, no dependencies, Windows / macOS / Linux.
 
+## Install / Installera
+
+Linux and macOS:
+
+    curl -fsSL https://raw.githubusercontent.com/kaddio/dicom-forwarder/main/install.sh | sh
+
+Windows (PowerShell):
+
+    irm https://raw.githubusercontent.com/kaddio/dicom-forwarder/main/install.ps1 | iex
+
+The scripts download the latest release for your platform, verify its SHA-256
+checksum and install it (`~/.local/bin`, or `/usr/local/bin` as root, on Linux and
+macOS; `%LOCALAPPDATA%\KaddioDicomForwarder` on Windows, added to your user PATH).
+Set `KADDIO_INSTALL_DIR` to choose another folder. The binaries are not code-signed,
+so Windows SmartScreen or macOS Gatekeeper may warn if you download them in a
+browser instead. You can also download a binary and `SHA256SUMS` manually from the
+[releases page](https://github.com/kaddio/dicom-forwarder/releases).
+
+Piping a script into a shell runs whatever it contains: read
+[install.sh](install.sh) or [install.ps1](install.ps1) first if you prefer.
+
 ## Svenska
 
 Programmet körs på en dator i klinikens nätverk. Ultraljudsmaskinen (till
