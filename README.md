@@ -33,6 +33,17 @@ are not code-signed.
 4. On the ultrasound machine, set the DICOM destination to this computer
    (default port `11112`, AE title `KADDIO`). Allow inbound TCP on that port.
 
+5. Start it automatically at boot and restart it if it stops (run with `sudo`, or
+   from an Administrator PowerShell):
+
+       kaddio-dicom-forwarder install-service --token <token>
+
+   This copies the program to a system folder and registers it as a systemd
+   service (Linux), a launchd daemon (macOS) or a startup task running as SYSTEM
+   (Windows). The token is stored in a file only root/Administrators can read.
+   Add `--dry-run` to see what would be done. Remove with
+   `kaddio-dicom-forwarder uninstall-service`.
+
 Run `kaddio-dicom-forwarder --help` for all options (`--url`, `--port`, `--aet`,
 `--spool`, ...). More in [docs/details.md](docs/details.md).
 

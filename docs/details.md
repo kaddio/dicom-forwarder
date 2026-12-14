@@ -72,3 +72,35 @@ no TLS or authentication.
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
+
+## Settings and precedence
+
+Each setting can come from a flag, an environment variable or a config file
+(`--config <file>`, one `KADDIO_*=value` per line, `#` comments). Precedence:
+flag, then environment, then config file, then default.
+
+| Flag | Env |
+|---|---|
+| `--token` | `KADDIO_TOKEN` |
+| `--url` | `KADDIO_URL` |
+| `--port` | `KADDIO_PORT` |
+| `--aet` | `KADDIO_AET` |
+| `--spool` | `KADDIO_SPOOL` |
+| `--max-parallel` | `KADDIO_MAX_PARALLEL` |
+| `--log-level` | `KADDIO_LOG_LEVEL` |
+
+## Autostart details
+
+`install-service` takes the same settings as a normal run.
+
+| OS | Mechanism | Settings stored in | Logs |
+|---|---|---|---|
+| Linux | systemd unit `kaddio-dicom-forwarder` (`DynamicUser`, `Restart=always`) | `/etc/kaddio-dicom-forwarder.env` (0600) | `journalctl -u kaddio-dicom-forwarder` |
+| macOS | launchd daemon `com.kaddio.dicom-forwarder` (`KeepAlive`) | the plist in `/Library/LaunchDaemons` (0600) | `/var/log/kaddio-dicom-forwarder.log` |
+| Windows | scheduled task "Kaddio DICOM forwarder", at boot, as SYSTEM, restarts on failure | `%ProgramData%\KaddioDicomForwarder\config` (SYSTEM and Administrators only) | none by default |
+
+The spool defaults to `/var/lib/kaddio-dicom-forwarder` (Linux),
+`/Library/Application Support/KaddioDicomForwarder` (macOS) and
+`%ProgramData%\KaddioDicomForwarder` (Windows). Re-running `install-service`
+updates the settings and restarts the service. `uninstall-service` keeps the spool.
+On Windows an inbound firewall rule for the port is added on a best-effort basis.

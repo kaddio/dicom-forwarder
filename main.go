@@ -113,25 +113,28 @@ func main() {
 }
 
 func run() int {
+	args := os.Args[1:]
+	if len(args) > 0 && (args[0] == "install-service" || args[0] == "uninstall-service") {
+		return runServiceCommand(args[0], args[1:])
+	}
+	if code, handled := loadConfigFromArgs(args); handled {
+		return code
+	}
 	fs := flag.NewFlagSet("kaddio-dicom-forwarder", flag.ContinueOnError)
-	token := fs.String("token", envOr("KADDIO_TOKEN", ""), "Kaddio imaging token (env KADDIO_TOKEN)")
-	url := fs.String("url", envOr("KADDIO_URL", defaultURL), "Kaddio base URL (env KADDIO_URL)")
-	port := fs.Int("port", 11112, "DICOM port to listen on")
-	aet := fs.String("aet", envOr("KADDIO_AET", "KADDIO"), "AE title of this receiver")
-	spoolDir := fs.String("spool", envOr("KADDIO_SPOOL", defaultSpoolDir()), "spool directory")
-	parallel := fs.Int("max-parallel", 2, "number of simultaneous uploads")
-	level := fs.String("log-level", envOr("KADDIO_LOG_LEVEL", "info"), "debug, info, warn or error")
+	cfg := defineSettings(fs)
 	check := fs.Bool("check", false, "verify token and URL, print machine settings and exit")
 	showVersion := fs.Bool("version", false, "print version and exit")
-	if err := fs.Parse(os.Args[1:]); err != nil {
+	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	token, url, port, aet := cfg.token, cfg.url, cfg.port, cfg.aet
+	spoolDir, parallel, level := cfg.spool, cfg.parallel, cfg.logLevel
 	if *showVersion {
 		fmt.Println(version)
 		return 0
 	}
 	if *token == "" {
-		fmt.Fprintln(os.Stderr, "A token is required: use --token or KADDIO_TOKEN.")
+		fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
 		return 2
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(*level)}))
