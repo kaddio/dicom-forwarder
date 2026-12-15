@@ -22,7 +22,8 @@ are not code-signed.
 ## Use
 
 1. In Kaddio, create a connection token under Settings > Journal > Images.
-2. Run the program with no options:
+2. The install command above also starts the program (set `KADDIO_NO_START=1` to
+   only install). To start it later, run it with no options:
 
        kaddio-dicom-forwarder
 

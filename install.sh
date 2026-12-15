@@ -57,4 +57,11 @@ case ":$PATH:" in
   *":$install_dir:"*) ;;
   *) echo "Note: $install_dir is not on your PATH." ;;
 esac
-echo "Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup."
+if [ -n "${KADDIO_NO_START:-}" ]; then
+  echo "Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup."
+  exit 0
+fi
+echo "Starting it now. Finish the setup in the web page that opens. Press Ctrl-C to stop it."
+rm -rf "$work_dir"
+trap - EXIT
+exec "$install_dir/kaddio-dicom-forwarder" --open

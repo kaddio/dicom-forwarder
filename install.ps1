@@ -39,4 +39,9 @@ if (($userPath -split ';') -notcontains $installDir) {
     Write-Host "Added $installDir to your PATH. Open a new terminal to use it."
 }
 Write-Host "Installed $target"
-Write-Host 'Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup.'
+if ($env:KADDIO_NO_START) {
+    Write-Host 'Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup.'
+    return
+}
+Write-Host 'Starting it now. Finish the setup in the web page that opens. Press Ctrl-C to stop it.'
+& $target --open
