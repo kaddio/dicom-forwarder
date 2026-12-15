@@ -123,6 +123,7 @@ On Windows an inbound firewall rule for the port is added on a best-effort basis
 - Every setting can be edited on the page, including the spool folder and the page's own port. Without a token the receiver does not start and the page shows a setup banner; saving a token starts it.
 - `--allowed-ips` (addresses or CIDR networks) limits who may send: other addresses are disconnected. AE titles are not checked, as the sender can claim any.
 - `--max-backoff` is the longest delay in seconds between upload retries.
+- The Kaddio address must use `https://` (plain `http://` is only accepted for `localhost`). The token is sent to that address, so the page marks any host outside `kaddio.com` in red.
 - The page opens in the browser at every start, and its link is printed.
 - "Update and restart" downloads the latest release, verifies its checksum, replaces the program file and starts the new version in place. It needs write access to the program's folder.
 - The log box shows the last 500 lines in memory; it is cleared when the program restarts.

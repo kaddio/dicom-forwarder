@@ -295,3 +295,28 @@ func TestSavedEditsIgnoreUnknownKeys(t *testing.T) {
 		t.Fatal("an unknown key is not a saved edit")
 	}
 }
+
+func TestUploadAddressMustBeHTTPSExceptForLocalhost(t *testing.T) {
+	good := runConfig{token: "t", aet: "A", port: 11112, parallel: 2, uiPort: 8080, maxBackoff: 300, logLevel: "info", spool: "/s"}
+	for address, ok := range map[string]bool{
+		"https://api.kaddio.com": true, "http://localhost:3200": true, "http://127.0.0.1:3200": true,
+		"http://api.kaddio.com": false, "http://10.0.0.5": false, "ftp://x.example": false, "https://": false,
+	} {
+		cfg := good
+		cfg.url = address
+		if err := validateRunConfig(cfg); (err == nil) != ok {
+			t.Errorf("%s: ok=%v err=%v", address, ok, err)
+		}
+	}
+}
+
+func TestForeignHostWarning(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://api.kaddio.com": "", "https://kaddio.com": "", "http://localhost:3200": "",
+		"https://example.org": "example.org", "https://kaddio.com.evil.example": "kaddio.com.evil.example",
+	} {
+		if got := urlWarning(address); got != want {
+			t.Errorf("%s: got %q want %q", address, got, want)
+		}
+	}
+}

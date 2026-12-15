@@ -181,6 +181,12 @@ func run() int {
 			fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
 			return 2
 		}
+		if effective.token != "" {
+			if err := validateUploadURL(effective.url); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 2
+			}
+		}
 		reload, code := app.serveOnce(ctx, effective)
 		if !reload {
 			return code

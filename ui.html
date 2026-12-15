@@ -102,7 +102,7 @@ const text = {
     confirmUiOff: "Port 0 turns this page off. Settings can then only be changed with command line flags or by editing the files. Continue?",
     needTokenFirst: "A token is required.",
     lockedHint: "Set with a command line flag, which wins over this page",
-    advanced: "Advanced", advancedHeading: "Advanced settings", updateHeading: "Update", checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
+    foreignHost: "Uploads go to a host outside kaddio.com", advanced: "Advanced", advancedHeading: "Advanced settings", updateHeading: "Update", checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
     upToDate: "You have the latest version.", newVersion: "New version available: ", updating: "Downloading the update…",
     updated: "Updated to ", confirmUpdate: "Download the new version and restart the program?"
   },
@@ -128,7 +128,7 @@ const text = {
     confirmUiOff: "Port 0 stänger av den här sidan. Inställningar kan sedan bara ändras med kommandoradsflaggor eller genom att redigera filerna. Fortsätta?",
     needTokenFirst: "En nyckel krävs.",
     lockedHint: "Satt med en kommandoradsflagga, som gäller före den här sidan",
-    advanced: "Avancerat", advancedHeading: "Avancerade inställningar", updateHeading: "Uppdatering", checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
+    foreignHost: "Uppladdning går till en värd utanför kaddio.com", advanced: "Avancerat", advancedHeading: "Avancerade inställningar", updateHeading: "Uppdatering", checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
     upToDate: "Du har den senaste versionen.", newVersion: "Ny version finns: ", updating: "Hämtar uppdateringen…",
     updated: "Uppdaterad till ", confirmUpdate: "Hämta den nya versionen och starta om programmet?"
   }
@@ -168,6 +168,7 @@ function render(s) {
   row(status, t("lastSuccess"), when(s.lastSuccess));
   row(status, t("lastError"), s.lastError || "-", s.lastError ? "bad" : "muted");
   row(status, t("token_"), s.tokenPrefix);
+  if (s.foreignHost) row(status, t("foreignHost"), s.foreignHost, "bad");
   if (s.hasSavedEdits) row(status, "", t("savedEdits"), "muted");
   const machine = $("machine"); machine.replaceChildren();
   if (!s.addresses.length) row(machine, t("host"), t("noAddress"));

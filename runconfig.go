@@ -183,9 +183,8 @@ func validateRunConfig(cfg runConfig) error {
 	if strings.TrimSpace(cfg.token) == "" {
 		return fmt.Errorf("token is required")
 	}
-	parsed, err := url.Parse(cfg.url)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return fmt.Errorf("URL must start with https:// or http://")
+	if err := validateUploadURL(cfg.url); err != nil {
+		return err
 	}
 	if cfg.port < 1 || cfg.port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535")
@@ -213,6 +212,37 @@ func validateRunConfig(cfg runConfig) error {
 	}
 	if strings.TrimSpace(cfg.spool) == "" {
 		return fmt.Errorf("spool folder is required")
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func urlWarning(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host == "kaddio.com" || strings.HasSuffix(host, ".kaddio.com") || isLoopbackHost(host) {
+		return ""
+	}
+	return host
+}
+
+func validateUploadURL(address string) error {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return fmt.Errorf("URL must start with https://")
+	}
+	if parsed.Scheme == "http" && !isLoopbackHost(parsed.Hostname()) {
+		return fmt.Errorf("URL must use https:// (http:// is only allowed for localhost)")
 	}
 	return nil
 }

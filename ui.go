@@ -57,6 +57,7 @@ type statusResponse struct {
 	HasSavedEdits bool     `json:"hasSavedEdits"`
 	SetupNeeded   bool     `json:"setupNeeded"`
 	Locked        []string `json:"locked"`
+	ForeignHost   string   `json:"foreignHost"`
 }
 
 func formatTime(t time.Time) string {
@@ -87,7 +88,7 @@ func (u *ui) status() statusResponse {
 		Received: u.spool.received.Load(), LastReceived: formatTime(lastReceived),
 		Uploaded: stats.Uploaded, LastSuccess: formatTime(stats.LastSuccess),
 		LastError: stats.LastError, Paused: stats.Paused, HasSavedEdits: saved,
-		SetupNeeded: u.setupNeeded, Locked: u.locked,
+		SetupNeeded: u.setupNeeded, Locked: u.locked, ForeignHost: urlWarning(u.cfg.url),
 	}
 }
 
