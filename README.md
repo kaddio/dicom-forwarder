@@ -1,8 +1,8 @@
 # Kaddio DICOM forwarder
 
-Receives DICOM images from imaging devices (C-STORE, C-ECHO) on the clinic
+Receives DICOM data from imaging and other DICOM devices (C-STORE, C-ECHO) on the clinic
 network and forwards them to Kaddio over HTTPS. One static binary for Windows,
-macOS and Linux. Images are spooled to disk first, so nothing is lost if the
+macOS and Linux. Received files are spooled to disk first, so nothing is lost if the
 internet is down.
 
 ## Install
@@ -21,7 +21,7 @@ are not code-signed.
 
 ## Use
 
-1. In Kaddio, create a connection token under Settings > Journal > Images.
+1. In Kaddio, create a connection token under Organization settings > Images.
 2. The install command above also starts the program in the background and sets it
    to start when you log in (set `KADDIO_NO_START=1` to only install). To start it
    by hand, run it with no options:
@@ -38,7 +38,7 @@ are not code-signed.
 
 3. Keep it running (see step 5 to run it as a service).
 
-4. On the imaging device, set the DICOM destination to this computer
+4. On the sending device, set the DICOM destination to this computer
    (default port `11112`, AE title `KADDIO`). Allow inbound TCP on that port.
 
 5. Start it automatically at boot and restart it if it stops (run with `sudo`, or

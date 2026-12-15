@@ -40,10 +40,10 @@ file to `rejected/`; 401/403 pauses uploading for a minute and keeps all files.
 
 ## Token
 
-The token is created in Kaddio under Settings > Journal > Images > Connections.
+The token is created in Kaddio under Organization settings > Images > Connections.
 It is a dedicated per-organisation upload token: only a hash is stored in Kaddio,
 it is shown once, it can be revoked per device, and it can do nothing except add
-images to that organisation's review queue. Use one token per forwarder so a
+files to that organisation's review queue. Use one token per forwarder so a
 single device can be revoked without affecting the others. Do not reuse user API
 tokens or scanner tokens for the forwarder.
 
@@ -65,7 +65,7 @@ The forwarder expects `POST <url>/imaging/upload` to accept a raw
 ## Disclaimer
 
 This program only transports files and does not interpret, alter or display
-images. It is provided as is, under the Apache License 2.0, without warranty, and
+the files it carries. It is provided as is, under the Apache License 2.0, without warranty, and
 is not a medical device. Keep it on a trusted clinic network: the DICOM side has
 no TLS or authentication.
 
