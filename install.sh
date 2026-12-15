@@ -57,4 +57,4 @@ case ":$PATH:" in
   *":$install_dir:"*) ;;
   *) echo "Note: $install_dir is not on your PATH." ;;
 esac
-echo "Next: kaddio-dicom-forwarder --token <token> --check"
+echo "Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup."

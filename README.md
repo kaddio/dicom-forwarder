@@ -22,13 +22,20 @@ are not code-signed.
 ## Use
 
 1. In Kaddio, create a connection token under Settings > Journal > Images.
-2. Check it, and see which address, port and AE title to enter on the machine:
+2. Run the program with no options:
+
+       kaddio-dicom-forwarder
+
+   It prints a web address. Open it (it also opens by itself in an interactive
+   terminal), paste the token, save, and the page shows the address, port and AE
+   title to enter on the machine. Use "Test connection" to check the token.
+
+   To skip the web page, pass the token on the command line instead:
 
        kaddio-dicom-forwarder --token <token> --check
-
-3. Run it:
-
        kaddio-dicom-forwarder --token <token>
+
+3. Keep it running (see step 5 to run it as a service).
 
 4. On the ultrasound machine, set the DICOM destination to this computer
    (default port `11112`, AE title `KADDIO`). Allow inbound TCP on that port.

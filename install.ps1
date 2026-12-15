@@ -39,4 +39,4 @@ if (($userPath -split ';') -notcontains $installDir) {
     Write-Host "Added $installDir to your PATH. Open a new terminal to use it."
 }
 Write-Host "Installed $target"
-Write-Host 'Next: kaddio-dicom-forwarder --token <token> --check'
+Write-Host 'Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup.'
