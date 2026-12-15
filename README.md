@@ -57,7 +57,13 @@ are not code-signed.
 While running, the program serves a status and settings page on this computer
 only: <http://127.0.0.1:8080>. The address is printed when the program starts
 and when `install-service` finishes (which also offers to open it). The program opens the page in your browser each
-time it starts, also at login. Undo the start at login with `kaddio-dicom-forwarder uninstall-autostart`.
+time it starts, also at login. Update with `kaddio-dicom-forwarder update` (versions before v0.3.5 do not have it:
+run the install command again). It checks the latest release, verifies the
+checksum, replaces the program and restarts it. `update --check` only reports.
+Remove everything again with `kaddio-dicom-forwarder uninstall`: it turns off the
+start at login, stops the program, removes the saved settings and token (it asks
+first, `--yes` skips the question, `--keep-data` keeps them) and deletes the
+program. A system service is removed separately with `uninstall-service`.
 
 Everything can be configured on the page: Kaddio address, token, DICOM port,
 AE title, which IP addresses and AE titles may send, upload settings, spool

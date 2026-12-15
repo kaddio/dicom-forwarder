@@ -138,6 +138,12 @@ func run() int {
 	if len(args) > 0 && (args[0] == "install-service" || args[0] == "uninstall-service") {
 		return runServiceCommand(args[0], args[1:])
 	}
+	if len(args) > 0 && args[0] == "update" {
+		return runUpdate(args[1:])
+	}
+	if len(args) > 0 && args[0] == "uninstall" {
+		return runUninstall(args[1:])
+	}
 	if len(args) > 0 && (args[0] == "install-autostart" || args[0] == "uninstall-autostart") {
 		return runAutostartCommand(args[0], args[1:])
 	}
