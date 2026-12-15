@@ -4,91 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kaddio DICOM forwarder</title>
-<style>
-  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #f6f7f8; color: #1d2329; }
-  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 20px; margin: 0 0 16px; }
-  h2 { font-size: 15px; margin: 0 0 12px; }
-  section { background: #fff; border: 1px solid #dfe3e6; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-  dl { display: grid; grid-template-columns: 200px 1fr; gap: 6px 12px; margin: 0; }
-  dt { color: #5b6670; }
-  dd { margin: 0; word-break: break-word; }
-  label { display: block; margin: 10px 0 2px; color: #5b6670; }
-  input, select { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid #c3cad0; border-radius: 6px; font: inherit; }
-  button { padding: 7px 14px; border: 1px solid #1f6feb; background: #1f6feb; color: #fff; border-radius: 6px; font: inherit; cursor: pointer; margin: 12px 8px 0 0; }
-  button.secondary { background: #fff; color: #1f6feb; }
-  button:disabled { opacity: .5; cursor: default; }
-  .ok { color: #1a7f37; } .bad { color: #b42318; } .muted { color: #5b6670; }
-  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #e6f4ea; color: #1a7f37; font-size: 13px; }
-  .badge.bad { background: #fde8e6; color: #b42318; }
-  header { background: hsl(194, 25%, 28%); }
-  header div { max-width: 760px; margin: 0 auto; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
-  .logo-icon { height: 26px; width: auto; }
-  .logo-word { height: 16px; width: auto; }
-  #message { min-height: 1.4em; margin-top: 10px; }
-</style>
 </head>
 <body>
-<header><div><svg class="logo-icon" aria-hidden="true"xmlns="http://www.w3.org/2000/svg" viewBox="34.4 26.3 186.3 234.9" fill="none"><path d="M34.4043 26.2927V168.522L157.468 26.2927H34.4043Z" fill="white" /><path d="M180.187 45.7509L98.8918 139.705L182.685 241.262C207.918 214.099 220.575 179.462 220.575 144.82C220.56 109.038 207.088 73.2853 180.187 45.7509Z" fill="white" /><path d="M78.9493 162.753L34.4041 214.235V261.125H160.116L78.9493 162.753Z" fill="white" /></svg><svg class="logo-word" role="img" aria-label="Kaddio"xmlns="http://www.w3.org/2000/svg" viewBox="304.8 79.7 616.9 149.4" fill="none"><path d="M304.834 81.2139H329.154V169.5L369.211 125.356H400.275L352.861 174.814L402.114 226.315H370.437L329.154 180.742V226.315H304.834V81.2139Z" fill="white" /><path d="M489.175 175.836C489.175 158.056 477.321 145.386 459.541 145.386C441.761 145.386 429.703 158.056 429.703 175.836C429.703 193.616 441.761 206.287 459.541 206.287C477.321 206.287 489.175 193.616 489.175 175.836ZM405.179 176.858C405.179 144.773 427.66 122.701 459.746 122.701C491.423 122.701 513.495 144.16 513.495 176.655V226.315H491.218V206.491C485.087 221.41 471.395 228.972 455.454 228.972C430.93 228.972 405.179 211.396 405.179 176.858Z" fill="white" /><path d="M609.341 175.836C609.341 158.056 597.488 145.386 579.708 145.386C561.928 145.386 549.87 158.056 549.87 175.836C549.87 193.616 561.928 206.287 579.708 206.287C597.488 206.287 609.341 193.616 609.341 175.836ZM525.346 174.814C525.346 140.277 551.096 122.701 575.621 122.701C590.131 122.701 602.189 128.832 609.341 140.071V81.2144H633.661V175.018C633.661 207.717 611.59 228.972 579.912 228.972C547.826 228.972 525.346 206.9 525.346 174.814Z" fill="white" /><path d="M729.507 175.836C729.507 158.056 717.654 145.386 699.874 145.386C682.095 145.386 670.036 158.056 670.036 175.836C670.036 193.616 682.095 206.287 699.874 206.287C717.654 206.287 729.507 193.616 729.507 175.836ZM645.512 174.814C645.512 140.277 671.262 122.701 695.786 122.701C710.297 122.701 722.354 128.832 729.507 140.071V81.2144H753.827V175.018C753.827 207.717 731.755 228.972 700.078 228.972C667.992 228.972 645.512 206.9 645.512 174.814Z" fill="white" /><path d="M773.24 125.356H797.56V226.314H773.24V125.356ZM769.357 96.1326C769.357 86.7316 776.101 79.783 785.502 79.783C794.903 79.783 801.647 86.7316 801.647 96.1326C801.647 105.534 794.903 112.278 785.502 112.278C776.101 112.278 769.357 105.534 769.357 96.1326Z" fill="white" /><path d="M896.882 175.836C896.882 158.056 885.029 145.386 867.248 145.386C849.468 145.386 837.411 158.056 837.411 175.836C837.411 193.616 849.468 206.287 867.248 206.287C885.029 206.287 896.882 193.616 896.882 175.836ZM812.886 175.836C812.886 145.18 835.367 122.701 867.248 122.701C899.13 122.701 921.609 145.18 921.609 175.836C921.609 206.491 899.13 228.972 867.248 228.972C835.367 228.972 812.886 206.491 812.886 175.836Z" fill="white" /></svg></div></header>
-<main>
-  <h1 data-i18n="title">Kaddio DICOM forwarder</h1>
-  <section id="setup" hidden><strong data-i18n="setupTitle">Setup needed</strong><div data-i18n="setupText">Enter the token from Kaddio (Settings > Journal > Images) below and save. The receiver starts when a token is set.</div></section>
+<table width="100%" bgcolor="#355560" cellpadding="12" cellspacing="0" role="presentation"><tr><td>
+<svg width="21" height="26" aria-hidden="true"xmlns="http://www.w3.org/2000/svg" viewBox="34.4 26.3 186.3 234.9" fill="none"><path d="M34.4043 26.2927V168.522L157.468 26.2927H34.4043Z" fill="white" /><path d="M180.187 45.7509L98.8918 139.705L182.685 241.262C207.918 214.099 220.575 179.462 220.575 144.82C220.56 109.038 207.088 73.2853 180.187 45.7509Z" fill="white" /><path d="M78.9493 162.753L34.4041 214.235V261.125H160.116L78.9493 162.753Z" fill="white" /></svg> <svg width="66" height="16" role="img" aria-label="Kaddio"xmlns="http://www.w3.org/2000/svg" viewBox="304.8 79.7 616.9 149.4" fill="none"><path d="M304.834 81.2139H329.154V169.5L369.211 125.356H400.275L352.861 174.814L402.114 226.315H370.437L329.154 180.742V226.315H304.834V81.2139Z" fill="white" /><path d="M489.175 175.836C489.175 158.056 477.321 145.386 459.541 145.386C441.761 145.386 429.703 158.056 429.703 175.836C429.703 193.616 441.761 206.287 459.541 206.287C477.321 206.287 489.175 193.616 489.175 175.836ZM405.179 176.858C405.179 144.773 427.66 122.701 459.746 122.701C491.423 122.701 513.495 144.16 513.495 176.655V226.315H491.218V206.491C485.087 221.41 471.395 228.972 455.454 228.972C430.93 228.972 405.179 211.396 405.179 176.858Z" fill="white" /><path d="M609.341 175.836C609.341 158.056 597.488 145.386 579.708 145.386C561.928 145.386 549.87 158.056 549.87 175.836C549.87 193.616 561.928 206.287 579.708 206.287C597.488 206.287 609.341 193.616 609.341 175.836ZM525.346 174.814C525.346 140.277 551.096 122.701 575.621 122.701C590.131 122.701 602.189 128.832 609.341 140.071V81.2144H633.661V175.018C633.661 207.717 611.59 228.972 579.912 228.972C547.826 228.972 525.346 206.9 525.346 174.814Z" fill="white" /><path d="M729.507 175.836C729.507 158.056 717.654 145.386 699.874 145.386C682.095 145.386 670.036 158.056 670.036 175.836C670.036 193.616 682.095 206.287 699.874 206.287C717.654 206.287 729.507 193.616 729.507 175.836ZM645.512 174.814C645.512 140.277 671.262 122.701 695.786 122.701C710.297 122.701 722.354 128.832 729.507 140.071V81.2144H753.827V175.018C753.827 207.717 731.755 228.972 700.078 228.972C667.992 228.972 645.512 206.9 645.512 174.814Z" fill="white" /><path d="M773.24 125.356H797.56V226.314H773.24V125.356ZM769.357 96.1326C769.357 86.7316 776.101 79.783 785.502 79.783C794.903 79.783 801.647 86.7316 801.647 96.1326C801.647 105.534 794.903 112.278 785.502 112.278C776.101 112.278 769.357 105.534 769.357 96.1326Z" fill="white" /><path d="M896.882 175.836C896.882 158.056 885.029 145.386 867.248 145.386C849.468 145.386 837.411 158.056 837.411 175.836C837.411 193.616 849.468 206.287 867.248 206.287C885.029 206.287 896.882 193.616 896.882 175.836ZM812.886 175.836C812.886 145.18 835.367 122.701 867.248 122.701C899.13 122.701 921.609 145.18 921.609 175.836C921.609 206.491 899.13 228.972 867.248 228.972C835.367 228.972 812.886 206.491 812.886 175.836Z" fill="white" /></svg>
+</td></tr></table>
 
-  <section>
-    <h2 data-i18n="statusHeading">Status</h2>
-    <dl id="status"></dl>
-  </section>
+<h1 data-i18n="title">Kaddio DICOM forwarder</h1>
 
-  <section>
-    <h2 data-i18n="machineHeading">Settings to enter in the ultrasound machine</h2>
-    <dl id="machine"></dl>
-  </section>
+<div id="setup" hidden>
+  <p><strong data-i18n="setupTitle">Setup needed</strong><br>
+  <span data-i18n="setupText">Enter the token from Kaddio (Settings > Journal > Images) below and save. The receiver starts when a token is set.</span></p>
+</div>
 
-  <section>
-    <h2 data-i18n="settingsHeading">Settings</h2>
-    <label for="code" data-i18n="code">Access code (shown in the program's console or log)</label>
-    <input id="code" type="password" autocomplete="off">
-    <label for="url" data-i18n="url">Kaddio address</label>
-    <input id="url" placeholder="https://api.kaddio.com">
-    <label for="token" data-i18n="token">Token (leave empty to keep the current one)</label>
-    <input id="token" type="password" autocomplete="off">
-    <label for="aet" data-i18n="aet">AE title of this receiver</label>
-    <input id="aet" maxlength="16">
-    <label for="port" data-i18n="port">DICOM port</label>
-    <input id="port" type="number" min="1" max="65535">
-    <label for="maxParallel" data-i18n="parallel">Simultaneous uploads</label>
-    <input id="maxParallel" type="number" min="1" max="16">
-    <label for="allowedIps" data-i18n="allowedIps">Only accept connections from these addresses or networks (comma separated, empty allows all)</label>
-    <input id="allowedIps" placeholder="192.168.1.0/24, 10.0.0.5">
-    <label for="allowedAets" data-i18n="allowedAets">Only accept these calling AE titles (comma separated, empty allows all)</label>
-    <input id="allowedAets" placeholder="VOLUSON1, VOLUSON2">
-    <label for="maxBackoff" data-i18n="maxBackoff">Longest delay between upload retries (seconds)</label>
-    <input id="maxBackoff" type="number" min="5" max="86400">
-    <label for="spool" data-i18n="spool">Spool folder (files already waiting in the old folder are not moved)</label>
-    <input id="spool">
-    <label for="uiPort" data-i18n="uiPort">Web interface port (0 turns this page off)</label>
-    <input id="uiPort" type="number" min="0" max="65535">
-    <label for="uiCode" data-i18n="uiCode">New access code (leave empty to keep the current one)</label>
-    <input id="uiCode" type="password" autocomplete="off">
-    <label for="logLevel" data-i18n="logLevel">Log level</label>
-    <select id="logLevel"><option>debug</option><option>info</option><option>warn</option><option>error</option></select>
+<fieldset>
+  <legend data-i18n="statusHeading">Status</legend>
+  <dl id="status"></dl>
+</fieldset>
+
+<fieldset>
+  <legend data-i18n="machineHeading">Settings to enter in the device that sends the images</legend>
+  <dl id="machine"></dl>
+</fieldset>
+
+<fieldset>
+  <legend data-i18n="settingsHeading">Settings</legend>
+  <p><label for="code"><span data-i18n="code">Access code (shown in the program's console or log)</span><br><input id="code" type="password" autocomplete="off"></label></p>
+  <p><label for="url"><span data-i18n="url">Kaddio address</span><br><input id="url" placeholder="https://api.kaddio.com" size="40"></label></p>
+  <p><label for="token"><span data-i18n="token">Token (leave empty to keep the current one)</span><br><input id="token" type="password" autocomplete="off" size="40"></label></p>
+  <p><label for="aet"><span data-i18n="aet">AE title of this receiver</span><br><input id="aet" maxlength="16"></label></p>
+  <p><label for="port"><span data-i18n="port">DICOM port</span><br><input id="port" type="number" min="1" max="65535"></label></p>
+  <p><label for="maxParallel"><span data-i18n="parallel">Simultaneous uploads</span><br><input id="maxParallel" type="number" min="1" max="16"></label></p>
+  <p><label for="allowedIps"><span data-i18n="allowedIps">Only accept connections from these addresses or networks (comma separated, empty allows all)</span><br><input id="allowedIps" placeholder="192.168.1.0/24, 10.0.0.5" size="40"></label></p>
+  <p><label for="allowedAets"><span data-i18n="allowedAets">Only accept these calling AE titles (comma separated, empty allows all)</span><br><input id="allowedAets" placeholder="DEVICE1, DEVICE2" size="40"></label></p>
+  <p><label for="maxBackoff"><span data-i18n="maxBackoff">Longest delay between upload retries (seconds)</span><br><input id="maxBackoff" type="number" min="5" max="86400"></label></p>
+  <p><label for="spool"><span data-i18n="spool">Spool folder (files already waiting in the old folder are not moved)</span><br><input id="spool" size="40"></label></p>
+  <p><label for="uiPort"><span data-i18n="uiPort">Web interface port (0 turns this page off)</span><br><input id="uiPort" type="number" min="0" max="65535"></label></p>
+  <p><label for="uiCode"><span data-i18n="uiCode">New access code (leave empty to keep the current one)</span><br><input id="uiCode" type="password" autocomplete="off"></label></p>
+  <p><label for="logLevel"><span data-i18n="logLevel">Log level</span><br>
+  <select id="logLevel"><option>debug</option><option>info</option><option>warn</option><option>error</option></select></label></p>
+  <p>
     <button id="save" data-i18n="save">Save and restart</button>
-    <button id="check" class="secondary" data-i18n="check">Test connection</button>
-    <button id="retry" class="secondary" data-i18n="retry">Retry rejected files</button>
-    <button id="reset" class="secondary" data-i18n="reset">Remove saved settings</button>
-    <div id="message" role="status"></div>
-  </section>
-</main>
+    <button id="check" data-i18n="check">Test connection</button>
+    <button id="retry" data-i18n="retry">Retry rejected files</button>
+    <button id="reset" data-i18n="reset">Remove saved settings</button>
+  </p>
+  <p id="message" role="status"></p>
+</fieldset>
 <script>
 const text = {
   en: {
-    title: "Kaddio DICOM forwarder", statusHeading: "Status", machineHeading: "Settings to enter in the ultrasound machine",
+    title: "Kaddio DICOM forwarder", statusHeading: "Status", machineHeading: "Settings to enter in the device that sends the images",
     settingsHeading: "Settings", code: "Access code (shown in the program's console or log)", url: "Kaddio address",
     token: "Token (leave empty to keep the current one)", aet: "AE title of this receiver", port: "DICOM port",
     parallel: "Simultaneous uploads", logLevel: "Log level", save: "Save and restart", check: "Test connection",
     retry: "Retry rejected files", reset: "Remove saved settings",
     version: "Version", running: "Running since", queued: "Waiting to upload", rejected: "Rejected by Kaddio",
-    received: "Received from machines", lastReceived: "Last received", uploaded: "Uploaded", lastSuccess: "Last upload",
+    received: "Received from devices", lastReceived: "Last received", uploaded: "Uploaded", lastSuccess: "Last upload",
     lastError: "Last error", connection: "Upload", paused: "Paused, check the token", active: "Active",
     token_: "Token", savedEdits: "Settings saved here override flags and environment", never: "never",
     host: "Host / IP", portLabel: "Port", aetLabel: "AE title", noAddress: "(no network address found)",
@@ -106,13 +78,13 @@ const text = {
     lockedHint: "Set with a command line flag, which wins over this page"
   },
   sv: {
-    title: "Kaddio DICOM-vidarebefordrare", statusHeading: "Status", machineHeading: "Inställningar att ange i ultraljudsmaskinen",
+    title: "Kaddio DICOM-vidarebefordrare", statusHeading: "Status", machineHeading: "Inställningar att ange i enheten som skickar bilderna",
     settingsHeading: "Inställningar", code: "Åtkomstkod (visas i programmets konsol eller logg)", url: "Kaddio-adress",
     token: "Nyckel (lämna tomt för att behålla nuvarande)", aet: "AE-titel för den här mottagaren", port: "DICOM-port",
     parallel: "Samtidiga uppladdningar", logLevel: "Loggnivå", save: "Spara och starta om", check: "Testa anslutning",
     retry: "Försök igen med avvisade filer", reset: "Ta bort sparade inställningar",
     version: "Version", running: "Igång sedan", queued: "Väntar på uppladdning", rejected: "Avvisade av Kaddio",
-    received: "Mottaget från maskiner", lastReceived: "Senast mottaget", uploaded: "Uppladdat", lastSuccess: "Senaste uppladdning",
+    received: "Mottaget från enheter", lastReceived: "Senast mottaget", uploaded: "Uppladdat", lastSuccess: "Senaste uppladdning",
     lastError: "Senaste fel", connection: "Uppladdning", paused: "Pausad, kontrollera nyckeln", active: "Aktiv",
     token_: "Nyckel", savedEdits: "Inställningar sparade här gäller före flaggor och miljövariabler", never: "aldrig",
     host: "Värd / IP", portLabel: "Port", aetLabel: "AE-titel", noAddress: "(ingen nätverksadress hittades)",
@@ -142,7 +114,11 @@ let filled = false;
 
 function row(list, label, value, cls) {
   const dt = document.createElement("dt"); dt.textContent = label;
-  const dd = document.createElement("dd"); dd.textContent = value; if (cls) dd.className = cls;
+  const dd = document.createElement("dd");
+  const text = document.createTextNode(value);
+  if (cls === "bad") { const strong = document.createElement("strong"); strong.append(text); dd.append(strong); }
+  else if (cls === "muted") { const small = document.createElement("small"); small.append(text); dd.append(small); }
+  else dd.append(text);
   list.append(dt, dd);
 }
 
@@ -184,7 +160,10 @@ async function refresh() {
   try { const r = await fetch("/api/status"); if (r.ok) render(await r.json()); } catch (e) { /* restarting */ }
 }
 
-function say(message, cls) { const el = $("message"); el.textContent = message; el.className = cls || ""; }
+function say(message, cls) {
+  const el = $("message"); el.replaceChildren();
+  if (cls === "bad") { const strong = document.createElement("strong"); strong.append(message); el.append(strong); } else el.append(message);
+}
 
 async function call(path, body) {
   const code = $("code").value;

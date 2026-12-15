@@ -1,6 +1,6 @@
 # Kaddio DICOM forwarder
 
-Receives DICOM images from ultrasound machines (C-STORE, C-ECHO) on the clinic
+Receives DICOM images from imaging devices (C-STORE, C-ECHO) on the clinic
 network and forwards them to Kaddio over HTTPS. One static binary for Windows,
 macOS and Linux. Images are spooled to disk first, so nothing is lost if the
 internet is down.
@@ -38,7 +38,7 @@ are not code-signed.
 
 3. Keep it running (see step 5 to run it as a service).
 
-4. On the ultrasound machine, set the DICOM destination to this computer
+4. On the imaging device, set the DICOM destination to this computer
    (default port `11112`, AE title `KADDIO`). Allow inbound TCP on that port.
 
 5. Start it automatically at boot and restart it if it stops (run with `sudo`, or
