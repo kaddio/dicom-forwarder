@@ -205,6 +205,13 @@ func isInteractive() bool {
 	return errIn == nil && errOut == nil && in.Mode()&os.ModeCharDevice != 0 && out.Mode()&os.ModeCharDevice != 0
 }
 
+func linkText(address string) string {
+	if !isInteractive() || os.Getenv("TERM") == "dumb" || os.Getenv("NO_COLOR") != "" {
+		return address
+	}
+	return "\x1b]8;;" + address + "\x1b\\" + address + "\x1b]8;;\x1b\\"
+}
+
 func webAddress(port int, code string) string {
 	address := fmt.Sprintf("http://127.0.0.1:%d/", port)
 	if code != "" {
@@ -218,7 +225,7 @@ func (app *application) announceWebInterface(cfg runConfig, code string) {
 	if cfg.uiCode == "" {
 		shownCode = code
 	}
-	fmt.Printf("Web interface: %s\n", webAddress(cfg.uiPort, shownCode))
+	fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(cfg.uiPort, shownCode)))
 	if shownCode != "" {
 		fmt.Printf("Access code for changing settings: %s\n", shownCode)
 	}

@@ -149,7 +149,7 @@ func runAutostartCommand(command string, args []string) int {
 	}
 	if command == "install-autostart" && !dryRun {
 		fmt.Println("Installed. The forwarder now starts when you log in, and is running now.")
-		fmt.Println("Web interface: " + webAddress(8080, ""))
+		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(8080, "")))
 	}
 	return 0
 }
