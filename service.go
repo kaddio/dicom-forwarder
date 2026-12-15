@@ -284,9 +284,8 @@ func runServiceCommand(command string, args []string) int {
 		uiPort:   *cfg.uiPort,
 		uiCode:   uiCode,
 
-		allowedIPs:  *cfg.allowedIPs,
-		allowedAETs: *cfg.allowedAETs,
-		maxBackoff:  *cfg.maxBackoff,
+		allowedIPs: *cfg.allowedIPs,
+		maxBackoff: *cfg.maxBackoff,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

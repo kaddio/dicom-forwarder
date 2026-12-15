@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,11 +15,14 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 var version = "dev"
+
+const relaunchedEnv = "KADDIO_RELAUNCHED"
 
 const defaultURL = "https://api.kaddio.com"
 
@@ -128,7 +132,7 @@ func randomAccessCode() string {
 func configFromFlags(cfg settings) runConfig {
 	return runConfig{
 		token: *cfg.token, url: *cfg.url, aet: *cfg.aet, logLevel: *cfg.logLevel, spool: *cfg.spool,
-		uiCode: *cfg.uiCode, allowedIPs: *cfg.allowedIPs, allowedAETs: *cfg.allowedAETs,
+		uiCode: *cfg.uiCode, allowedIPs: *cfg.allowedIPs,
 		port: *cfg.port, parallel: *cfg.parallel, uiPort: *cfg.uiPort, maxBackoff: *cfg.maxBackoff,
 	}
 }
@@ -166,11 +170,14 @@ func run() int {
 	base := configFromFlags(cfg)
 	app := &application{
 		base: base, explicit: explicit, stateDir: base.spool,
-		generatedCode: randomAccessCode(), reload: make(chan struct{}, 1),
+		generatedCode: randomAccessCode(), reload: make(chan struct{}, 1), logs: &logBuffer{},
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	for {
+		if !app.explicit["ui-code"] && app.base.uiCode == "" {
+			ensureAccessCode(app.stateDir)
+		}
 		effective := applySavedSettings(app.base, app.explicit, readSavedSettings(app.stateDir))
 		if *check {
 			if effective.token == "" {
@@ -193,6 +200,9 @@ func run() int {
 		if !reload {
 			return code
 		}
+		if executable := app.relaunchPath.Load(); executable != nil {
+			return relaunchProcess(*executable)
+		}
 	}
 }
 
@@ -203,6 +213,21 @@ type application struct {
 	generatedCode string
 	announced     bool
 	reload        chan struct{}
+	logs          *logBuffer
+	relaunchPath  atomic.Pointer[string]
+}
+
+func ensureAccessCode(stateDir string) string {
+	saved := readSavedSettings(stateDir)
+	if code := saved["KADDIO_UI_CODE"]; len(code) >= 4 {
+		return code
+	}
+	code := randomAccessCode()
+	saved["KADDIO_UI_CODE"] = code
+	if err := writeSavedSettings(stateDir, saved); err != nil {
+		return ""
+	}
+	return code
 }
 
 func isInteractive() bool {
@@ -227,20 +252,21 @@ func webAddress(port int, code string) string {
 }
 
 func (app *application) announceWebInterface(cfg runConfig, code string) {
-	shownCode := ""
-	if cfg.uiCode == "" {
-		shownCode = code
-	}
-	fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(cfg.uiPort, shownCode)))
-	if shownCode != "" {
-		fmt.Printf("Access code for changing settings: %s\n", shownCode)
-	}
-	if !app.announced {
-		if err := openBrowser(webAddress(cfg.uiPort, shownCode)); err != nil {
+	address := webAddress(cfg.uiPort, code)
+	fmt.Printf("\nWeb interface: %s\n\n", linkText(address))
+	if !app.announced && os.Getenv(relaunchedEnv) == "" {
+		if err := openBrowser(address); err != nil {
 			fmt.Println("Could not open the browser, open the address above yourself.")
 		}
 	}
 	app.announced = true
+}
+
+func (app *application) requestReload() {
+	select {
+	case app.reload <- struct{}{}:
+	default:
+	}
 }
 
 func (app *application) lockedSettings() []string {
@@ -255,7 +281,7 @@ func (app *application) lockedSettings() []string {
 }
 
 func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload bool, exitCode int) {
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(cfg.logLevel)}))
+	log := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stderr, app.logs), &slog.HandlerOptions{Level: parseLevel(cfg.logLevel)}))
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	nets, err := parseAllowedNets(cfg.allowedIPs)
@@ -280,7 +306,7 @@ func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload
 	up := newUploader(cfg.url, cfg.token, sp, cfg.parallel, log)
 	up.maxBackoff = time.Duration(cfg.maxBackoff) * time.Second
 	server := newSCP(cfg.aet, sp, log)
-	server.setAccess(nets, splitList(cfg.allowedAETs))
+	server.allowedNets = nets
 	if setupNeeded {
 		log.Warn("no token configured: open the web interface to finish the setup")
 	} else {
@@ -296,13 +322,12 @@ func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload
 		}
 		web := &ui{
 			cfg: cfg, stateDir: app.stateDir, spool: sp, uploader: up, port: cfg.uiPort,
-			code: code, setupNeeded: setupNeeded, startedAt: time.Now(), log: log, locked: app.lockedSettings(),
-			reload: func() {
-				select {
-				case app.reload <- struct{}{}:
-				default:
-				}
+			code: code, setupNeeded: setupNeeded, startedAt: time.Now(), log: log, locked: app.lockedSettings(), logs: app.logs,
+			relaunch: func(executable string) {
+				app.relaunchPath.Store(&executable)
+				app.requestReload()
 			},
+			reload: app.requestReload,
 		}
 		app.announceWebInterface(cfg, code)
 		go func() { web.serve(ctx); close(uiDone) }()

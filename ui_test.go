@@ -111,7 +111,7 @@ func TestNoAccessCodeMeansNothingCanBeChanged(t *testing.T) {
 
 func TestSavingSettingsWritesTheFileKeepsTokenAndReloads(t *testing.T) {
 	u, reloads := newTestUI(t)
-	body := settingsRequest{URL: "https://x.example", AET: "NEWAET", Port: 11113, MaxParallel: 3, LogLevel: "debug", UIPort: 8081, MaxBackoff: 60, AllowedIPs: "192.168.1.0/24", AllowedAETs: "GE1,GE2"}
+	body := settingsRequest{URL: "https://x.example", AET: "NEWAET", Port: 11113, MaxParallel: 3, LogLevel: "debug", UIPort: 8081, MaxBackoff: 60, AllowedIPs: "192.168.1.0/24"}
 	rec := do(t, u, "POST", "/api/settings", "127.0.0.1:8080", "letmein", body)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
@@ -148,7 +148,6 @@ func TestInvalidSettingsAreRejectedAndNotSaved(t *testing.T) {
 		with(func(b *settingsRequest) { b.MaxParallel = 0 }),
 		with(func(b *settingsRequest) { b.LogLevel = "loud" }),
 		with(func(b *settingsRequest) { b.AllowedIPs = "not-an-ip" }),
-		with(func(b *settingsRequest) { b.AllowedAETs = "THIS-AE-TITLE-IS-FAR-TOO-LONG" }),
 		with(func(b *settingsRequest) { b.MaxBackoff = 1 }),
 		with(func(b *settingsRequest) { b.UICode = "ab" }),
 		with(func(b *settingsRequest) { b.UIPort = 70000 }),
@@ -228,7 +227,7 @@ func TestAllowListsParseAddressesAndNetworks(t *testing.T) {
 		t.Fatalf("nets=%v err=%v", nets, err)
 	}
 	server := newSCP("KADDIO", nil, slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	server.setAccess(nets, []string{"ge1", "Philips"})
+	server.allowedNets = nets
 	allowed := []string{"192.168.1.77", "10.0.0.5"}
 	denied := []string{"192.168.2.1", "10.0.0.6", "8.8.8.8"}
 	for _, ip := range allowed {
@@ -241,14 +240,11 @@ func TestAllowListsParseAddressesAndNetworks(t *testing.T) {
 			t.Errorf("%s should be refused", ip)
 		}
 	}
-	if !server.aetAllowed("GE1") || !server.aetAllowed("philips") || server.aetAllowed("OTHER") {
-		t.Error("AE title list should be case-insensitive and exclusive")
-	}
 }
 
 func TestEmptyAllowListsAllowEveryone(t *testing.T) {
 	server := newSCP("KADDIO", nil, slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	if !server.ipAllowed(&net.TCPAddr{IP: net.ParseIP("8.8.8.8")}) || !server.aetAllowed("ANY") {
+	if !server.ipAllowed(&net.TCPAddr{IP: net.ParseIP("8.8.8.8")}) {
 		t.Fatal("no lists means no restriction")
 	}
 	if _, err := parseAllowedNets("300.1.1.1"); err == nil {
@@ -257,10 +253,10 @@ func TestEmptyAllowListsAllowEveryone(t *testing.T) {
 }
 
 func TestSavedSettingsCanClearAValueButNotAnExplicitFlag(t *testing.T) {
-	base := runConfig{allowedIPs: "10.0.0.0/8", allowedAETs: "A", spool: "/s"}
-	saved := map[string]string{"KADDIO_ALLOWED_IPS": "", "KADDIO_ALLOWED_AETS": ""}
-	got := applySavedSettings(base, map[string]bool{"allowed-aets": true}, saved)
-	if got.allowedIPs != "" || got.allowedAETs != "A" {
+	base := runConfig{allowedIPs: "10.0.0.0/8", aet: "A", spool: "/s"}
+	saved := map[string]string{"KADDIO_ALLOWED_IPS": "", "KADDIO_AET": ""}
+	got := applySavedSettings(base, map[string]bool{"aet": true}, saved)
+	if got.allowedIPs != "" || got.aet != "A" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -281,5 +277,44 @@ func TestWebAddressCarriesTheCodeInTheFragment(t *testing.T) {
 	}
 	if got := webAddress(8080, ""); got != "http://127.0.0.1:8080/" {
 		t.Fatal(got)
+	}
+}
+
+func TestLogsAndUpdateNeedTheAccessCode(t *testing.T) {
+	u, _ := newTestUI(t)
+	for _, path := range []string{"/api/logs", "/api/update-check", "/api/update"} {
+		if rec := do(t, u, "POST", path, "127.0.0.1:8080", "wrong", nil); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s: got %d", path, rec.Code)
+		}
+	}
+}
+
+func TestLogsReturnTheBufferedLines(t *testing.T) {
+	u, _ := newTestUI(t)
+	u.logs = &logBuffer{}
+	_, _ = u.logs.Write([]byte("first\nsecond\n"))
+	rec := do(t, u, "POST", "/api/logs", "127.0.0.1:8080", "letmein", nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "first\\nsecond") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAccessCodeIsCreatedOnceAndSurvivesReset(t *testing.T) {
+	dir := t.TempDir()
+	first := ensureAccessCode(dir)
+	if len(first) < 4 || ensureAccessCode(dir) != first {
+		t.Fatalf("code should be created once, got %q", first)
+	}
+	if _, saved := readSavedSettingsIfAny(dir); saved {
+		t.Fatal("the generated code alone is not a saved edit")
+	}
+	u, _ := newTestUI(t)
+	u.stateDir = dir
+	_ = writeSavedSettings(dir, map[string]string{"KADDIO_UI_CODE": first, "KADDIO_AET": "X"})
+	if rec := do(t, u, "POST", "/api/settings/reset", "127.0.0.1:8080", "letmein", nil); rec.Code != 200 {
+		t.Fatal(rec.Code)
+	}
+	if got := readSavedSettings(dir); len(got) != 1 || got["KADDIO_UI_CODE"] != first {
+		t.Fatalf("reset must keep only the code: %v", got)
 	}
 }

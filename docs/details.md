@@ -119,7 +119,9 @@ On Windows an inbound firewall rule for the port is added on a best-effort basis
   "Remove saved settings" deletes the file. Saving restarts the receiver inside
   the process, so the service manager is not involved.
 - Every setting can be edited on the page, including the spool folder and the page's own port and access code. Without a token the receiver does not start and the page shows a setup banner; saving a token starts it.
-- `--allowed-ips` (addresses or CIDR networks) and `--allowed-aets` limit who may send: other addresses are disconnected, other calling AE titles are rejected.
+- `--allowed-ips` (addresses or CIDR networks) limits who may send: other addresses are disconnected. AE titles are not checked, as the sender can claim any.
 - `--max-backoff` is the longest delay in seconds between upload retries.
-- `--open` opens the page in the browser at start.
+- The page opens in the browser at every start, and its link (with the access code) is printed.
+- "Update and restart" downloads the latest release, verifies its checksum, replaces the program file and starts the new version in place. It needs write access to the program's folder.
+- The log box shows the last 500 lines in memory; it is cleared when the program restarts.
 - The page is in English and Swedish, picked from the browser language.

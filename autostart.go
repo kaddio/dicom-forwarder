@@ -16,8 +16,12 @@ func autostartPaths() (plist, desktop, startup string) {
 	home, _ := os.UserHomeDir()
 	plist = filepath.Join(home, "Library", "LaunchAgents", launchdLabel+".plist")
 	desktop = filepath.Join(home, ".config", "autostart", serviceName+".desktop")
-	startup = filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", serviceName+".cmd")
+	startup = filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", serviceName+".vbs")
 	return
+}
+
+func legacyStartupPath() string {
+	return filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", serviceName+".cmd")
 }
 
 func renderLaunchAgentPlist(executable, logPath string) string {
@@ -55,8 +59,8 @@ X-GNOME-Autostart-enabled=true
 `, executable)
 }
 
-func renderStartupCmd(executable string) string {
-	return fmt.Sprintf("@echo off\r\nstart \"\" /min \"%s\"\r\n", executable)
+func renderStartupScript(executable string) string {
+	return fmt.Sprintf("CreateObject(\"WScript.Shell\").Run \"\"\"%s\"\"\", 0, False\r\n", executable)
 }
 
 func isListening(port int) bool {
@@ -102,7 +106,8 @@ func autostartInstallSteps(executable string, uiPort int) ([]step, error) {
 		}, nil
 	case "windows":
 		return []step{
-			writeFileStep(startup, renderStartupCmd(executable), 0o644, false),
+			removeStep(legacyStartupPath()),
+			writeFileStep(startup, renderStartupScript(executable), 0o644, false),
 			startDetachedStep(executable, uiPort),
 		}, nil
 	}
@@ -120,7 +125,7 @@ func autostartUninstallSteps() ([]step, error) {
 	case "linux":
 		return []step{removeStep(desktop)}, nil
 	case "windows":
-		return []step{removeStep(startup)}, nil
+		return []step{removeStep(startup), removeStep(legacyStartupPath())}, nil
 	}
 	return nil, fmt.Errorf("start at login is not supported on %s", runtime.GOOS)
 }
@@ -129,9 +134,14 @@ func runAutostartCommand(command string, args []string) int {
 	dryRun := len(args) > 0 && args[0] == "--dry-run"
 	var steps []step
 	var err error
+	var code string
 	if command == "uninstall-autostart" {
 		steps, err = autostartUninstallSteps()
 	} else {
+		code = os.Getenv("KADDIO_UI_CODE")
+		if code == "" {
+			code = ensureAccessCode(defaultSpoolDir())
+		}
 		var executable string
 		if executable, err = os.Executable(); err == nil {
 			executable, err = filepath.EvalSymlinks(executable)
@@ -149,7 +159,7 @@ func runAutostartCommand(command string, args []string) int {
 	}
 	if command == "install-autostart" && !dryRun {
 		fmt.Println("Installed. The forwarder now starts when you log in, and is running now.")
-		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(8080, "")))
+		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(8080, code)))
 	}
 	return 0
 }

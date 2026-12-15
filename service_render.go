@@ -28,9 +28,8 @@ type serviceSettings struct {
 	uiPort   int
 	uiCode   string
 
-	allowedIPs  string
-	allowedAETs string
-	maxBackoff  int
+	allowedIPs string
+	maxBackoff int
 }
 
 func (s serviceSettings) environment() [][2]string {
@@ -45,7 +44,6 @@ func (s serviceSettings) environment() [][2]string {
 		{"KADDIO_UI_PORT", strconv.Itoa(s.uiPort)},
 		{"KADDIO_UI_CODE", s.uiCode},
 		{"KADDIO_ALLOWED_IPS", s.allowedIPs},
-		{"KADDIO_ALLOWED_AETS", s.allowedAETs},
 		{"KADDIO_MAX_BACKOFF", strconv.Itoa(s.maxBackoff)},
 	}
 	var set [][2]string

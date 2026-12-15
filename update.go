@@ -122,6 +122,25 @@ func downloadVerified(client *http.Client, tag, directory string) (string, error
 	return file.Name(), nil
 }
 
+func installLatest(client *http.Client, tag string) (string, error) {
+	executable, err := os.Executable()
+	if err == nil {
+		executable, err = filepath.EvalSymlinks(executable)
+	}
+	if err != nil {
+		return "", err
+	}
+	downloaded, err := downloadVerified(client, tag, filepath.Dir(executable))
+	if err != nil {
+		return "", err
+	}
+	if err := replaceExecutable(executable, downloaded); err != nil {
+		os.Remove(downloaded)
+		return "", fmt.Errorf("could not replace the program: %w", err)
+	}
+	return executable, nil
+}
+
 func restartAfterUpdate(executable string) error {
 	plist, _, _ := autostartPaths()
 	if _, err := os.Stat(plist); runtime.GOOS == "darwin" && err == nil {
@@ -159,26 +178,13 @@ func runUpdate(args []string) int {
 	if *checkOnly {
 		return 0
 	}
-	executable, err := os.Executable()
-	if err == nil {
-		executable, err = filepath.EvalSymlinks(executable)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
 	fmt.Printf("Downloading %s ...\n", releaseAssetName())
-	downloaded, err := downloadVerified(client, latest, filepath.Dir(executable))
+	executable, err := installLatest(client, latest)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		if os.IsPermission(err) {
 			fmt.Fprintln(os.Stderr, "No permission to write next to the program. Run the update with sudo, or from an Administrator PowerShell.")
 		}
-		return 1
-	}
-	if err := replaceExecutable(executable, downloaded); err != nil {
-		os.Remove(downloaded)
-		fmt.Fprintln(os.Stderr, "Could not replace the program:", err)
 		return 1
 	}
 	fmt.Printf("Updated to %s.\n", latest)

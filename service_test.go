@@ -162,7 +162,7 @@ func TestAutostartRendering(t *testing.T) {
 	if !strings.Contains(renderDesktopEntry("/opt/kaddio-dicom-forwarder"), `Exec="/opt/kaddio-dicom-forwarder"`) {
 		t.Error("desktop entry has the wrong Exec line")
 	}
-	if !strings.Contains(renderStartupCmd(`C:\x\f.exe`), "@echo off\r\nstart \"\" /min \"C:\\x\\f.exe\"") {
+	if !strings.Contains(renderStartupScript(`C:\x\f.exe`), `Run """C:\x\f.exe""", 0, False`) {
 		t.Error("startup script has the wrong content")
 	}
 }

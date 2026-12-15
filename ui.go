@@ -28,6 +28,8 @@ type ui struct {
 	setupNeeded bool
 	startedAt   time.Time
 	reload      func()
+	relaunch    func(executable string)
+	logs        *logBuffer
 	log         *slog.Logger
 	locked      []string
 }
@@ -43,7 +45,6 @@ type statusResponse struct {
 	Spool         string   `json:"spool"`
 	UIPort        int      `json:"uiPort"`
 	AllowedIPs    string   `json:"allowedIps"`
-	AllowedAETs   string   `json:"allowedAets"`
 	MaxBackoff    int      `json:"maxBackoff"`
 	TokenPrefix   string   `json:"tokenPrefix"`
 	Addresses     []string `json:"addresses"`
@@ -82,7 +83,7 @@ func (u *ui) status() statusResponse {
 	return statusResponse{
 		Version: version, StartedAt: formatTime(u.startedAt), URL: u.cfg.url, AET: u.cfg.aet,
 		Port: u.cfg.port, Parallel: u.cfg.parallel, LogLevel: u.cfg.logLevel, Spool: u.cfg.spool,
-		UIPort: u.cfg.uiPort, AllowedIPs: u.cfg.allowedIPs, AllowedAETs: u.cfg.allowedAETs,
+		UIPort: u.cfg.uiPort, AllowedIPs: u.cfg.allowedIPs,
 		MaxBackoff: u.cfg.maxBackoff, TokenPrefix: tokenPrefix, Addresses: localIPv4Addresses(),
 		Queued: len(queued), RejectedFiles: len(u.spool.rejectedFiles()),
 		Received: u.spool.received.Load(), LastReceived: formatTime(lastReceived),
@@ -94,6 +95,7 @@ func (u *ui) status() statusResponse {
 
 func readSavedSettingsIfAny(spoolDir string) (map[string]string, bool) {
 	values := readSavedSettings(spoolDir)
+	delete(values, "KADDIO_UI_CODE")
 	return values, len(values) > 0
 }
 
@@ -145,7 +147,6 @@ type settingsRequest struct {
 	Spool       string `json:"spool"`
 	UICode      string `json:"uiCode"`
 	AllowedIPs  string `json:"allowedIps"`
-	AllowedAETs string `json:"allowedAets"`
 	Port        int    `json:"port"`
 	MaxParallel int    `json:"maxParallel"`
 	UIPort      int    `json:"uiPort"`
@@ -157,8 +158,8 @@ func (u *ui) nextConfig(body settingsRequest) runConfig {
 		token: strings.TrimSpace(body.Token), url: strings.TrimSpace(body.URL),
 		aet: strings.TrimSpace(body.AET), logLevel: strings.TrimSpace(body.LogLevel),
 		spool: strings.TrimSpace(body.Spool), uiCode: strings.TrimSpace(body.UICode),
-		allowedIPs: strings.TrimSpace(body.AllowedIPs), allowedAETs: strings.TrimSpace(body.AllowedAETs),
-		port: body.Port, parallel: body.MaxParallel, uiPort: body.UIPort, maxBackoff: body.MaxBackoff,
+		allowedIPs: strings.TrimSpace(body.AllowedIPs),
+		port:       body.Port, parallel: body.MaxParallel, uiPort: body.UIPort, maxBackoff: body.MaxBackoff,
 	}
 	if next.token == "" {
 		next.token = u.cfg.token
@@ -197,9 +198,13 @@ func (u *ui) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *ui) handleReset(w http.ResponseWriter, _ *http.Request) {
+	code := readSavedSettings(u.stateDir)["KADDIO_UI_CODE"]
 	if err := clearSavedSettings(u.stateDir); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if code != "" {
+		_ = writeSavedSettings(u.stateDir, map[string]string{"KADDIO_UI_CODE": code})
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	u.reloadSoon()
@@ -237,6 +242,45 @@ func (u *ui) handleRetryRejected(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"requeued": moved})
 }
 
+func (u *ui) handleLogs(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"text": u.logs.text()})
+}
+
+func (u *ui) handleUpdateCheck(w http.ResponseWriter, _ *http.Request) {
+	latest, err := latestVersion(&http.Client{Timeout: 20 * time.Second})
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"current": version, "latest": latest, "newer": version == "dev" || isNewerVersion(latest, version)})
+}
+
+func (u *ui) handleUpdate(w http.ResponseWriter, _ *http.Request) {
+	client := &http.Client{Timeout: 5 * time.Minute}
+	latest, err := latestVersion(client)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if version != "dev" && !isNewerVersion(latest, version) {
+		writeJSON(w, http.StatusOK, map[string]any{"updated": false, "latest": latest})
+		return
+	}
+	executable, err := installLatest(client, latest)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "update failed: "+err.Error())
+		return
+	}
+	u.log.Info("updated from the web interface, restarting", "from", version, "to", latest)
+	writeJSON(w, http.StatusOK, map[string]any{"updated": true, "latest": latest})
+	if u.relaunch != nil {
+		go func() {
+			time.Sleep(500 * time.Millisecond)
+			u.relaunch(executable)
+		}()
+	}
+}
+
 func (u *ui) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +299,9 @@ func (u *ui) handler() http.Handler {
 	mux.HandleFunc("/api/settings/reset", u.protected(u.handleReset))
 	mux.HandleFunc("/api/check", u.protected(u.handleCheck))
 	mux.HandleFunc("/api/retry-rejected", u.protected(u.handleRetryRejected))
+	mux.HandleFunc("/api/logs", u.protected(u.handleLogs))
+	mux.HandleFunc("/api/update-check", u.protected(u.handleUpdateCheck))
+	mux.HandleFunc("/api/update", u.protected(u.handleUpdate))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !u.hostAllowed(r) {
 			http.Error(w, "forbidden host", http.StatusForbidden)

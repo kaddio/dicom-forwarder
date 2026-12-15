@@ -60,16 +60,19 @@ and when `install-service` finishes (which also offers to open it). The program 
 time it starts, also at login. Update with `kaddio-dicom-forwarder update` (versions before v0.3.5 do not have it:
 run the install command again). It checks the latest release, verifies the
 checksum, replaces the program and restarts it. `update --check` only reports.
+The page can do the same: "Check for update" and "Update and restart" (v0.3.6 and later).
 Remove everything again with `kaddio-dicom-forwarder uninstall`: it turns off the
 start at login, stops the program, removes the saved settings and token (it asks
 first, `--yes` skips the question, `--keep-data` keeps them) and deletes the
 program. A system service is removed separately with `uninstall-service`.
 
 Everything can be configured on the page: Kaddio address, token, DICOM port,
-AE title, which IP addresses and AE titles may send, upload settings, spool
-folder, log level, and the page's own port and access code. Changing settings
-needs the access code: set `--ui-code` (or `KADDIO_UI_CODE`), otherwise a random
-code is printed at start. `--ui-port 0` turns the page off.
+AE title, which IP addresses may send, upload settings, spool folder, log level,
+and the page's own port and access code. The page also shows the latest log lines.
+Changing settings needs the access code. Unless you set `--ui-code` (or
+`KADDIO_UI_CODE`), a random code is created the first time, kept in `settings.conf`
+and included in the link the program prints and opens, so you never type it.
+`--ui-port 0` turns the page off.
 
 Run `kaddio-dicom-forwarder --help` for all options (`--url`, `--port`, `--aet`,
 `--spool`, ...). More in [docs/details.md](docs/details.md).

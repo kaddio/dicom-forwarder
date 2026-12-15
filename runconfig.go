@@ -14,18 +14,17 @@ import (
 const savedSettingsFile = "settings.conf"
 
 type runConfig struct {
-	token       string
-	url         string
-	aet         string
-	logLevel    string
-	spool       string
-	uiCode      string
-	allowedIPs  string
-	allowedAETs string
-	port        int
-	parallel    int
-	uiPort      int
-	maxBackoff  int
+	token      string
+	url        string
+	aet        string
+	logLevel   string
+	spool      string
+	uiCode     string
+	allowedIPs string
+	port       int
+	parallel   int
+	uiPort     int
+	maxBackoff int
 }
 
 type settingKind int
@@ -51,7 +50,6 @@ var settingDefs = []settingDef{
 	{flag: "spool", env: "KADDIO_SPOOL", string: func(c *runConfig) *string { return &c.spool }},
 	{flag: "ui-code", env: "KADDIO_UI_CODE", string: func(c *runConfig) *string { return &c.uiCode }},
 	{flag: "allowed-ips", env: "KADDIO_ALLOWED_IPS", string: func(c *runConfig) *string { return &c.allowedIPs }},
-	{flag: "allowed-aets", env: "KADDIO_ALLOWED_AETS", string: func(c *runConfig) *string { return &c.allowedAETs }},
 	{flag: "port", env: "KADDIO_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.port }},
 	{flag: "max-parallel", env: "KADDIO_MAX_PARALLEL", kind: kindInt, number: func(c *runConfig) *int { return &c.parallel }},
 	{flag: "ui-port", env: "KADDIO_UI_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.uiPort }},
@@ -217,11 +215,6 @@ func validateRunConfig(cfg runConfig) error {
 	}
 	if _, err := parseAllowedNets(cfg.allowedIPs); err != nil {
 		return err
-	}
-	for _, aet := range splitList(cfg.allowedAETs) {
-		if len(aet) > 16 {
-			return fmt.Errorf("AE title %q is longer than 16 characters", aet)
-		}
 	}
 	if strings.TrimSpace(cfg.spool) == "" {
 		return fmt.Errorf("spool folder is required")

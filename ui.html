@@ -43,7 +43,6 @@
     <tr><td width="45%" valign="top"><label for="port" data-i18n="port">DICOM port</label></td><td><input id="port" type="number" min="1" max="65535"></td></tr>
     <tr><td width="45%" valign="top"><label for="maxParallel" data-i18n="parallel">Simultaneous uploads</label></td><td><input id="maxParallel" type="number" min="1" max="16"></td></tr>
     <tr><td width="45%" valign="top"><label for="allowedIps" data-i18n="allowedIps">Only accept connections from these addresses or networks (comma separated, empty allows all)</label></td><td><input id="allowedIps" placeholder="192.168.1.0/24, 10.0.0.5" size="60"></td></tr>
-    <tr><td width="45%" valign="top"><label for="allowedAets" data-i18n="allowedAets">Only accept these calling AE titles (comma separated, empty allows all)</label></td><td><input id="allowedAets" placeholder="DEVICE1, DEVICE2" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="maxBackoff" data-i18n="maxBackoff">Longest delay between upload retries (seconds)</label></td><td><input id="maxBackoff" type="number" min="5" max="86400"></td></tr>
     <tr><td width="45%" valign="top"><label for="spool" data-i18n="spool">Spool folder (files already waiting in the old folder are not moved)</label></td><td><input id="spool" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="uiPort" data-i18n="uiPort">Web interface port (0 turns this page off)</label></td><td><input id="uiPort" type="number" min="0" max="65535"></td></tr>
@@ -56,13 +55,23 @@
     <button id="retry" data-i18n="retry">Retry rejected files</button>
     <button id="reset" data-i18n="reset">Remove saved settings</button>
   </p>
+  <p>
+    <button id="checkUpdate" data-i18n="checkUpdate">Check for update</button>
+    <button id="update" data-i18n="update" hidden>Update and restart</button>
+  </p>
   <p id="message" role="status"></p>
+</fieldset>
+
+<fieldset>
+  <legend data-i18n="logHeading">Log</legend>
+  <textarea id="log" rows="14" cols="120" readonly wrap="off"></textarea>
+  <p><button id="copyLog" data-i18n="copyLog">Copy log</button></p>
 </fieldset>
 <script>
 const text = {
   en: {
     title: "Kaddio DICOM forwarder", headerTitle: "DICOM forwarder", statusHeading: "Status", machineHeading: "Settings to enter in the sending device",
-    settingsHeading: "Settings", code: "Access code (shown in the program's console or log)", url: "Kaddio address",
+    settingsHeading: "Settings", code: "Access code (filled in when you open the program's link)", url: "Kaddio address",
     token: "Token (leave empty to keep the current one)", aet: "AE title of this receiver", port: "DICOM port",
     parallel: "Simultaneous uploads", logLevel: "Log level", save: "Save and restart", check: "Test connection",
     retry: "Retry rejected files", reset: "Remove saved settings",
@@ -76,17 +85,19 @@ const text = {
     confirmReset: "Remove settings saved from this page?",
     setupTitle: "Setup needed", setupText: "Enter the connection token from Kaddio (Organization settings > Images) below and save. The receiver starts when a token is set.",
     allowedIps: "Only accept connections from these addresses or networks (comma separated, empty allows all)",
-    allowedAets: "Only accept these calling AE titles (comma separated, empty allows all)",
     maxBackoff: "Longest delay between upload retries (seconds)",
     spool: "Spool folder (files already waiting in the old folder are not moved)",
     uiPort: "Web interface port (0 turns this page off)", uiCode: "New access code (leave empty to keep the current one)",
     confirmUiOff: "Port 0 turns this page off. Settings can then only be changed with command line flags or by editing the files. Continue?",
     needTokenFirst: "A token is required.",
-    lockedHint: "Set with a command line flag, which wins over this page"
+    lockedHint: "Set with a command line flag, which wins over this page",
+    checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
+    upToDate: "You have the latest version.", newVersion: "New version available: ", updating: "Downloading the update…",
+    updated: "Updated to ", confirmUpdate: "Download the new version and restart the program?"
   },
   sv: {
     title: "Kaddio DICOM-vidarebefordrare", headerTitle: "DICOM-vidarebefordrare", statusHeading: "Status", machineHeading: "Inställningar att ange i den skickande enheten",
-    settingsHeading: "Inställningar", code: "Åtkomstkod (visas i programmets konsol eller logg)", url: "Kaddio-adress",
+    settingsHeading: "Inställningar", code: "Åtkomstkod (fylls i när du öppnar programmets länk)", url: "Kaddio-adress",
     token: "Nyckel (lämna tomt för att behålla nuvarande)", aet: "AE-titel för den här mottagaren", port: "DICOM-port",
     parallel: "Samtidiga uppladdningar", logLevel: "Loggnivå", save: "Spara och starta om", check: "Testa anslutning",
     retry: "Försök igen med avvisade filer", reset: "Ta bort sparade inställningar",
@@ -100,13 +111,15 @@ const text = {
     confirmReset: "Ta bort inställningar som sparats från den här sidan?",
     setupTitle: "Inställning krävs", setupText: "Ange anslutningsnyckeln från Kaddio (Organisationsinställningar > Bilder) nedan och spara. Mottagaren startar när en nyckel är angiven.",
     allowedIps: "Ta bara emot anslutningar från dessa adresser eller nätverk (kommaseparerat, tomt tillåter alla)",
-    allowedAets: "Ta bara emot dessa anropande AE-titlar (kommaseparerat, tomt tillåter alla)",
     maxBackoff: "Längsta väntetid mellan uppladdningsförsök (sekunder)",
     spool: "Spool-mapp (filer som redan väntar i den gamla mappen flyttas inte)",
     uiPort: "Port för webbgränssnittet (0 stänger av den här sidan)", uiCode: "Ny åtkomstkod (lämna tomt för att behålla nuvarande)",
     confirmUiOff: "Port 0 stänger av den här sidan. Inställningar kan sedan bara ändras med kommandoradsflaggor eller genom att redigera filerna. Fortsätta?",
     needTokenFirst: "En nyckel krävs.",
-    lockedHint: "Satt med en kommandoradsflagga, som gäller före den här sidan"
+    lockedHint: "Satt med en kommandoradsflagga, som gäller före den här sidan",
+    checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
+    upToDate: "Du har den senaste versionen.", newVersion: "Ny version finns: ", updating: "Hämtar uppdateringen…",
+    updated: "Uppdaterad till ", confirmUpdate: "Hämta den nya versionen och starta om programmet?"
   }
 };
 const lang = (navigator.language || "en").toLowerCase().startsWith("sv") ? "sv" : "en";
@@ -152,7 +165,7 @@ function render(s) {
   row(machine, t("aetLabel"), s.aet);
   $("setup").hidden = !s.setupNeeded;
   const inputs = { token: "token", url: "url", aet: "aet", port: "port", "max-parallel": "maxParallel", "log-level": "logLevel",
-    spool: "spool", "ui-port": "uiPort", "ui-code": "uiCode", "allowed-ips": "allowedIps", "allowed-aets": "allowedAets", "max-backoff": "maxBackoff" };
+    spool: "spool", "ui-port": "uiPort", "ui-code": "uiCode", "allowed-ips": "allowedIps", "max-backoff": "maxBackoff" };
   Object.entries(inputs).forEach(([flagName, id]) => {
     const locked = (s.locked || []).includes(flagName);
     $(id).disabled = locked; $(id).title = locked ? t("lockedHint") : "";
@@ -160,7 +173,7 @@ function render(s) {
   if (!filled) {
     $("url").value = s.url; $("aet").value = s.aet; $("port").value = s.port;
     $("maxParallel").value = s.maxParallel; $("logLevel").value = s.logLevel; $("spool").value = s.spool;
-    $("uiPort").value = s.uiPort; $("allowedIps").value = s.allowedIps; $("allowedAets").value = s.allowedAets;
+    $("uiPort").value = s.uiPort; $("allowedIps").value = s.allowedIps;
     $("maxBackoff").value = s.maxBackoff; filled = true;
   }
 }
@@ -188,7 +201,7 @@ function formValues() {
   return { url: $("url").value, token: $("token").value, aet: $("aet").value, port: Number($("port").value),
            maxParallel: Number($("maxParallel").value), logLevel: $("logLevel").value, spool: $("spool").value,
            uiPort: Number($("uiPort").value), uiCode: $("uiCode").value, allowedIps: $("allowedIps").value,
-           allowedAets: $("allowedAets").value, maxBackoff: Number($("maxBackoff").value) };
+           maxBackoff: Number($("maxBackoff").value) };
 }
 
 async function waitForRestart(doneMessage, newPort) {
@@ -227,9 +240,48 @@ $("reset").onclick = async () => {
   if (await call("/api/settings/reset")) { say(t("resetDone")); await waitForRestart(t("back")); }
 };
 
+async function checkForUpdate(announce) {
+  const data = await call("/api/update-check");
+  if (!data) return;
+  $("update").hidden = !data.newer;
+  if (data.newer) say(t("newVersion") + data.latest);
+  else if (announce) say(t("upToDate"), "ok");
+}
+
+async function refreshLog() {
+  if (!$("code").value) return;
+  try {
+    const r = await fetch("/api/logs", { method: "POST", headers: { "X-Kaddio-Code": $("code").value }, body: "{}" });
+    if (!r.ok) return;
+    const box = $("log"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+    box.value = (await r.json()).text;
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  } catch (e) { /* restarting */ }
+}
+
+$("checkUpdate").onclick = () => checkForUpdate(true);
+$("update").onclick = async () => {
+  if (!confirm(t("confirmUpdate"))) return;
+  say(t("updating"));
+  const data = await call("/api/update");
+  if (!data) return;
+  if (!data.updated) { say(t("upToDate"), "ok"); return; }
+  sessionStorage.setItem("kaddioCode", $("code").value);
+  say(t("updated") + data.latest + ". " + t("saved"));
+  for (let i = 0; i < 60; i++) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    try { const r = await fetch("/api/status"); if (r.ok && (await r.json()).version === data.latest) { location.reload(); return; } } catch (e) { /* restarting */ }
+  }
+};
+$("copyLog").onclick = () => { $("log").select(); navigator.clipboard.writeText($("log").value).catch(() => document.execCommand("copy")); };
+
 const fragment = new URLSearchParams(location.hash.slice(1));
+const rememberedCode = sessionStorage.getItem("kaddioCode");
+sessionStorage.removeItem("kaddioCode");
 if (fragment.get("code")) { $("code").value = fragment.get("code"); history.replaceState(null, "", location.pathname); }
-refresh(); setInterval(refresh, 4000);
+else if (rememberedCode) $("code").value = rememberedCode;
+refresh(); refreshLog(); setInterval(refresh, 4000); setInterval(refreshLog, 5000);
+if ($("code").value) checkForUpdate(false);
 </script>
 </body>
 </html>
