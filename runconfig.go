@@ -19,7 +19,6 @@ type runConfig struct {
 	aet        string
 	logLevel   string
 	spool      string
-	uiCode     string
 	allowedIPs string
 	port       int
 	parallel   int
@@ -48,7 +47,6 @@ var settingDefs = []settingDef{
 	{flag: "aet", env: "KADDIO_AET", string: func(c *runConfig) *string { return &c.aet }},
 	{flag: "log-level", env: "KADDIO_LOG_LEVEL", string: func(c *runConfig) *string { return &c.logLevel }},
 	{flag: "spool", env: "KADDIO_SPOOL", string: func(c *runConfig) *string { return &c.spool }},
-	{flag: "ui-code", env: "KADDIO_UI_CODE", string: func(c *runConfig) *string { return &c.uiCode }},
 	{flag: "allowed-ips", env: "KADDIO_ALLOWED_IPS", string: func(c *runConfig) *string { return &c.allowedIPs }},
 	{flag: "port", env: "KADDIO_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.port }},
 	{flag: "max-parallel", env: "KADDIO_MAX_PARALLEL", kind: kindInt, number: func(c *runConfig) *int { return &c.parallel }},
@@ -197,9 +195,6 @@ func validateRunConfig(cfg runConfig) error {
 	}
 	if cfg.uiPort > 0 && cfg.port == cfg.uiPort {
 		return fmt.Errorf("the DICOM port and the web interface port must differ")
-	}
-	if cfg.uiPort > 0 && len(cfg.uiCode) < 4 {
-		return fmt.Errorf("access code must be at least 4 characters")
 	}
 	if len(cfg.aet) < 1 || len(cfg.aet) > 16 || strings.ContainsAny(cfg.aet, "\\\n\r\t") {
 		return fmt.Errorf("AE title must be 1 to 16 characters")

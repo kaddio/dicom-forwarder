@@ -26,7 +26,6 @@ type serviceSettings struct {
 	port     int
 	parallel int
 	uiPort   int
-	uiCode   string
 
 	allowedIPs string
 	maxBackoff int
@@ -42,7 +41,6 @@ func (s serviceSettings) environment() [][2]string {
 		{"KADDIO_PORT", strconv.Itoa(s.port)},
 		{"KADDIO_MAX_PARALLEL", strconv.Itoa(s.parallel)},
 		{"KADDIO_UI_PORT", strconv.Itoa(s.uiPort)},
-		{"KADDIO_UI_CODE", s.uiCode},
 		{"KADDIO_ALLOWED_IPS", s.allowedIPs},
 		{"KADDIO_MAX_BACKOFF", strconv.Itoa(s.maxBackoff)},
 	}

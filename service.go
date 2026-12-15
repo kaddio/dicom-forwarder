@@ -74,7 +74,7 @@ func writeFileStep(path, content string, mode os.FileMode, redact bool) step {
 	}
 }
 
-var tokenPattern = regexp.MustCompile(`(KADDIO_(?:TOKEN|UI_CODE)=|<key>KADDIO_(?:TOKEN|UI_CODE)</key>\s*<string>)[^<\n]*`)
+var tokenPattern = regexp.MustCompile(`(KADDIO_TOKEN=|<key>KADDIO_TOKEN</key>\s*<string>)[^<\n]*`)
 
 func redactSecrets(content string) string {
 	return tokenPattern.ReplaceAllString(content, "${1}…")
@@ -269,10 +269,6 @@ func runServiceCommand(command string, args []string) int {
 		fmt.Fprintln(os.Stderr, "A token is required: use --token or KADDIO_TOKEN.")
 		return 2
 	}
-	uiCode := *cfg.uiCode
-	if uiCode == "" && *cfg.uiPort > 0 {
-		uiCode = randomAccessCode()
-	}
 	steps, err := installSteps(serviceSettings{
 		token:    *cfg.token,
 		url:      *cfg.url,
@@ -282,7 +278,6 @@ func runServiceCommand(command string, args []string) int {
 		port:     *cfg.port,
 		parallel: *cfg.parallel,
 		uiPort:   *cfg.uiPort,
-		uiCode:   uiCode,
 
 		allowedIPs: *cfg.allowedIPs,
 		maxBackoff: *cfg.maxBackoff,
@@ -295,9 +290,8 @@ func runServiceCommand(command string, args []string) int {
 	if code == 0 && !*dryRun {
 		fmt.Println("Installed. The forwarder starts automatically at boot.")
 		if *cfg.uiPort > 0 {
-			address := webAddress(*cfg.uiPort, uiCode)
+			address := webAddress(*cfg.uiPort)
 			fmt.Printf("Web interface: %s\n", address)
-			fmt.Printf("Access code for changing settings: %s (keep it)\n", uiCode)
 			offerToOpen(address)
 		}
 	}

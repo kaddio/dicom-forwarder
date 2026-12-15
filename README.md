@@ -68,11 +68,10 @@ program. A system service is removed separately with `uninstall-service`.
 
 Everything can be configured on the page: Kaddio address, token, DICOM port,
 AE title, which IP addresses may send, upload settings, spool folder, log level,
-and the page's own port and access code. The page also shows the latest log lines.
-Changing settings needs the access code. Unless you set `--ui-code` (or
-`KADDIO_UI_CODE`), a random code is created the first time, kept in `settings.conf`
-and included in the link the program prints and opens, so you never type it.
-`--ui-port 0` turns the page off.
+and the page's own port. The page also shows the latest log lines. There is no
+password: the page only answers on this computer and refuses requests from other
+websites. Anyone who can run programs on the computer can change the settings, so
+use `--ui-port 0` (turns the page off) on a shared computer.
 
 Run `kaddio-dicom-forwarder --help` for all options (`--url`, `--port`, `--aet`,
 `--spool`, ...). More in [docs/details.md](docs/details.md).

@@ -23,10 +23,10 @@ func newTestUI(t *testing.T) (*ui, *atomic.Int32) {
 	}
 	reloads := &atomic.Int32{}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
-	cfg := runConfig{token: "tok-secret-1", url: "https://api.kaddio.com", aet: "KADDIO", logLevel: "info", port: 11112, parallel: 2, spool: dir, uiPort: 8080, uiCode: "letmein", maxBackoff: 300}
+	cfg := runConfig{token: "tok-secret-1", url: "https://api.kaddio.com", aet: "KADDIO", logLevel: "info", port: 11112, parallel: 2, spool: dir, uiPort: 8080, maxBackoff: 300}
 	return &ui{
 		cfg: cfg, stateDir: dir, spool: sp, uploader: newUploader(cfg.url, cfg.token, sp, 2, log),
-		port: 8080, code: "letmein", startedAt: time.Now(), log: log,
+		port: 8080, startedAt: time.Now(), log: log,
 		reload: func() { reloads.Add(1) },
 	}, reloads
 }
@@ -43,7 +43,7 @@ func do(t *testing.T, u *ui, method, path, host, code string, body any) *httptes
 	req := httptest.NewRequest(method, "http://"+host+path, reader)
 	req.Host = host
 	if code != "" {
-		req.Header.Set(accessCodeHeader, code)
+		req.Header.Set(requestHeader, "1")
 	}
 	rec := httptest.NewRecorder()
 	u.handler().ServeHTTP(rec, req)
@@ -85,27 +85,17 @@ func TestOtherHostHeadersAreRefused(t *testing.T) {
 	}
 }
 
-func TestChangingThingsNeedsThePostMethodAndTheAccessCode(t *testing.T) {
+func TestChangingThingsNeedsThePostMethodAndTheRequestHeader(t *testing.T) {
 	u, reloads := newTestUI(t)
 	valid := settingsRequest{URL: "https://x.example", AET: "A", Port: 11113, MaxParallel: 3, LogLevel: "debug", UIPort: 8080, MaxBackoff: 300}
 	if rec := do(t, u, "GET", "/api/settings", "127.0.0.1:8080", "letmein", nil); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET should be refused, got %d", rec.Code)
 	}
-	for _, code := range []string{"", "wrong", "letmein "} {
-		if rec := do(t, u, "POST", "/api/settings", "127.0.0.1:8080", code, valid); rec.Code != http.StatusUnauthorized {
-			t.Errorf("code %q should be refused, got %d", code, rec.Code)
-		}
+	if rec := do(t, u, "POST", "/api/settings", "127.0.0.1:8080", "", valid); rec.Code != http.StatusForbidden {
+		t.Errorf("a request without the header should be refused, got %d", rec.Code)
 	}
 	if len(readSavedSettings(u.stateDir)) != 0 || reloads.Load() != 0 {
-		t.Fatal("nothing may change without the code")
-	}
-}
-
-func TestNoAccessCodeMeansNothingCanBeChanged(t *testing.T) {
-	u, _ := newTestUI(t)
-	u.code = ""
-	if rec := do(t, u, "POST", "/api/settings", "127.0.0.1:8080", "", settingsRequest{}); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("got %d", rec.Code)
+		t.Fatal("nothing may change without the header")
 	}
 }
 
@@ -149,7 +139,7 @@ func TestInvalidSettingsAreRejectedAndNotSaved(t *testing.T) {
 		with(func(b *settingsRequest) { b.LogLevel = "loud" }),
 		with(func(b *settingsRequest) { b.AllowedIPs = "not-an-ip" }),
 		with(func(b *settingsRequest) { b.MaxBackoff = 1 }),
-		with(func(b *settingsRequest) { b.UICode = "ab" }),
+		with(func(b *settingsRequest) { b.UIPort = 70000 }),
 		with(func(b *settingsRequest) { b.UIPort = 70000 }),
 		with(func(b *settingsRequest) { b.Spool = "/proc/definitely/not/writable" }),
 	}
@@ -199,13 +189,6 @@ func TestSavedSettingsOverrideEnvironmentButNotCommandLineFlags(t *testing.T) {
 	}
 	if got.parallel != 2 || got.token != "env-token" {
 		t.Errorf("unparsable or missing saved values keep the base: %+v", got)
-	}
-}
-
-func TestAccessCodesAreRandomAndSimple(t *testing.T) {
-	a, b := randomAccessCode(), randomAccessCode()
-	if len(a) != 8 || a == b {
-		t.Fatalf("codes %q %q", a, b)
 	}
 }
 
@@ -271,19 +254,10 @@ func TestSetupModeStatusHasNoTokenPrefix(t *testing.T) {
 	}
 }
 
-func TestWebAddressCarriesTheCodeInTheFragment(t *testing.T) {
-	if got := webAddress(8080, "abc"); got != "http://127.0.0.1:8080/#code=abc" {
-		t.Fatal(got)
-	}
-	if got := webAddress(8080, ""); got != "http://127.0.0.1:8080/" {
-		t.Fatal(got)
-	}
-}
-
-func TestLogsAndUpdateNeedTheAccessCode(t *testing.T) {
+func TestLogsAndUpdateNeedTheRequestHeader(t *testing.T) {
 	u, _ := newTestUI(t)
 	for _, path := range []string{"/api/logs", "/api/update-check", "/api/update"} {
-		if rec := do(t, u, "POST", path, "127.0.0.1:8080", "wrong", nil); rec.Code != http.StatusUnauthorized {
+		if rec := do(t, u, "POST", path, "127.0.0.1:8080", "", nil); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: got %d", path, rec.Code)
 		}
 	}
@@ -299,22 +273,25 @@ func TestLogsReturnTheBufferedLines(t *testing.T) {
 	}
 }
 
-func TestAccessCodeIsCreatedOnceAndSurvivesReset(t *testing.T) {
-	dir := t.TempDir()
-	first := ensureAccessCode(dir)
-	if len(first) < 4 || ensureAccessCode(dir) != first {
-		t.Fatalf("code should be created once, got %q", first)
-	}
-	if _, saved := readSavedSettingsIfAny(dir); saved {
-		t.Fatal("the generated code alone is not a saved edit")
-	}
+func TestRequestsFromOtherSitesAreRefused(t *testing.T) {
 	u, _ := newTestUI(t)
-	u.stateDir = dir
-	_ = writeSavedSettings(dir, map[string]string{"KADDIO_UI_CODE": first, "KADDIO_AET": "X"})
-	if rec := do(t, u, "POST", "/api/settings/reset", "127.0.0.1:8080", "letmein", nil); rec.Code != 200 {
-		t.Fatal(rec.Code)
+	for origin, want := range map[string]int{"http://evil.example": http.StatusForbidden, "http://127.0.0.1:8080": 200} {
+		req := httptest.NewRequest("POST", "http://127.0.0.1:8080/api/retry-rejected", bytes.NewReader(nil))
+		req.Host = "127.0.0.1:8080"
+		req.Header.Set(requestHeader, "1")
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		u.handler().ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("origin %s: got %d, want %d", origin, rec.Code, want)
+		}
 	}
-	if got := readSavedSettings(dir); len(got) != 1 || got["KADDIO_UI_CODE"] != first {
-		t.Fatalf("reset must keep only the code: %v", got)
+}
+
+func TestSavedEditsIgnoreUnknownKeys(t *testing.T) {
+	dir := t.TempDir()
+	_ = writeSavedSettings(dir, map[string]string{"KADDIO_UI_CODE": "old"})
+	if _, saved := readSavedSettingsIfAny(dir); saved {
+		t.Fatal("an unknown key is not a saved edit")
 	}
 }

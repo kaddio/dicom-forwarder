@@ -134,14 +134,9 @@ func runAutostartCommand(command string, args []string) int {
 	dryRun := len(args) > 0 && args[0] == "--dry-run"
 	var steps []step
 	var err error
-	var code string
 	if command == "uninstall-autostart" {
 		steps, err = autostartUninstallSteps()
 	} else {
-		code = os.Getenv("KADDIO_UI_CODE")
-		if code == "" {
-			code = ensureAccessCode(defaultSpoolDir())
-		}
 		var executable string
 		if executable, err = os.Executable(); err == nil {
 			executable, err = filepath.EvalSymlinks(executable)
@@ -159,7 +154,7 @@ func runAutostartCommand(command string, args []string) int {
 	}
 	if command == "install-autostart" && !dryRun {
 		fmt.Println("Installed. The forwarder now starts when you log in, and is running now.")
-		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(8080, code)))
+		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(8080)))
 	}
 	return 0
 }

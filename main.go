@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"flag"
 	"fmt"
 	"io"
@@ -118,22 +117,11 @@ func main() {
 	os.Exit(run())
 }
 
-func randomAccessCode() string {
-	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-	random := make([]byte, 8)
-	_, _ = rand.Read(random)
-	code := make([]byte, len(random))
-	for i, b := range random {
-		code[i] = alphabet[int(b)%len(alphabet)]
-	}
-	return string(code)
-}
-
 func configFromFlags(cfg settings) runConfig {
 	return runConfig{
 		token: *cfg.token, url: *cfg.url, aet: *cfg.aet, logLevel: *cfg.logLevel, spool: *cfg.spool,
-		uiCode: *cfg.uiCode, allowedIPs: *cfg.allowedIPs,
-		port: *cfg.port, parallel: *cfg.parallel, uiPort: *cfg.uiPort, maxBackoff: *cfg.maxBackoff,
+		allowedIPs: *cfg.allowedIPs,
+		port:       *cfg.port, parallel: *cfg.parallel, uiPort: *cfg.uiPort, maxBackoff: *cfg.maxBackoff,
 	}
 }
 
@@ -170,14 +158,11 @@ func run() int {
 	base := configFromFlags(cfg)
 	app := &application{
 		base: base, explicit: explicit, stateDir: base.spool,
-		generatedCode: randomAccessCode(), reload: make(chan struct{}, 1), logs: &logBuffer{},
+		reload: make(chan struct{}, 1), logs: &logBuffer{},
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	for {
-		if !app.explicit["ui-code"] && app.base.uiCode == "" {
-			ensureAccessCode(app.stateDir)
-		}
 		effective := applySavedSettings(app.base, app.explicit, readSavedSettings(app.stateDir))
 		if *check {
 			if effective.token == "" {
@@ -207,27 +192,13 @@ func run() int {
 }
 
 type application struct {
-	base          runConfig
-	explicit      map[string]bool
-	stateDir      string
-	generatedCode string
-	announced     bool
-	reload        chan struct{}
-	logs          *logBuffer
-	relaunchPath  atomic.Pointer[string]
-}
-
-func ensureAccessCode(stateDir string) string {
-	saved := readSavedSettings(stateDir)
-	if code := saved["KADDIO_UI_CODE"]; len(code) >= 4 {
-		return code
-	}
-	code := randomAccessCode()
-	saved["KADDIO_UI_CODE"] = code
-	if err := writeSavedSettings(stateDir, saved); err != nil {
-		return ""
-	}
-	return code
+	base         runConfig
+	explicit     map[string]bool
+	stateDir     string
+	announced    bool
+	reload       chan struct{}
+	logs         *logBuffer
+	relaunchPath atomic.Pointer[string]
 }
 
 func isInteractive() bool {
@@ -243,16 +214,12 @@ func linkText(address string) string {
 	return "\x1b]8;;" + address + "\x1b\\" + address + "\x1b]8;;\x1b\\"
 }
 
-func webAddress(port int, code string) string {
-	address := fmt.Sprintf("http://127.0.0.1:%d/", port)
-	if code != "" {
-		address += "#code=" + code
-	}
-	return address
+func webAddress(port int) string {
+	return fmt.Sprintf("http://127.0.0.1:%d/", port)
 }
 
-func (app *application) announceWebInterface(cfg runConfig, code string) {
-	address := webAddress(cfg.uiPort, code)
+func (app *application) announceWebInterface(cfg runConfig) {
+	address := webAddress(cfg.uiPort)
 	fmt.Printf("\nWeb interface: %s\n\n", linkText(address))
 	if !app.announced && os.Getenv(relaunchedEnv) == "" {
 		if err := openBrowser(address); err != nil {
@@ -316,20 +283,16 @@ func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload
 
 	uiDone := make(chan struct{})
 	if cfg.uiPort > 0 {
-		code := cfg.uiCode
-		if code == "" {
-			code = app.generatedCode
-		}
 		web := &ui{
 			cfg: cfg, stateDir: app.stateDir, spool: sp, uploader: up, port: cfg.uiPort,
-			code: code, setupNeeded: setupNeeded, startedAt: time.Now(), log: log, locked: app.lockedSettings(), logs: app.logs,
+			setupNeeded: setupNeeded, startedAt: time.Now(), log: log, locked: app.lockedSettings(), logs: app.logs,
 			relaunch: func(executable string) {
 				app.relaunchPath.Store(&executable)
 				app.requestReload()
 			},
 			reload: app.requestReload,
 		}
-		app.announceWebInterface(cfg, code)
+		app.announceWebInterface(cfg)
 		go func() { web.serve(ctx); close(uiDone) }()
 	} else {
 		close(uiDone)

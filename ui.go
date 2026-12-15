@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -16,7 +15,7 @@ import (
 //go:embed ui.html
 var uiPage []byte
 
-const accessCodeHeader = "X-Kaddio-Code"
+const requestHeader = "X-Kaddio-Request"
 
 type ui struct {
 	cfg         runConfig
@@ -24,7 +23,6 @@ type ui struct {
 	spool       *spool
 	uploader    *uploader
 	port        int
-	code        string
 	setupNeeded bool
 	startedAt   time.Time
 	reload      func()
@@ -95,8 +93,12 @@ func (u *ui) status() statusResponse {
 
 func readSavedSettingsIfAny(spoolDir string) (map[string]string, bool) {
 	values := readSavedSettings(spoolDir)
-	delete(values, "KADDIO_UI_CODE")
-	return values, len(values) > 0
+	for _, def := range settingDefs {
+		if _, present := values[def.env]; present {
+			return values, true
+		}
+	}
+	return values, false
 }
 
 func (u *ui) hostAllowed(r *http.Request) bool {
@@ -110,8 +112,8 @@ func (u *ui) hostAllowed(r *http.Request) bool {
 }
 
 func (u *ui) authorised(r *http.Request) bool {
-	given := r.Header.Get(accessCodeHeader)
-	return u.code != "" && subtle.ConstantTimeCompare([]byte(given), []byte(u.code)) == 1
+	origin := r.Header.Get("Origin")
+	return r.Header.Get(requestHeader) == "1" && (origin == "" || origin == "http://"+r.Host)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -132,7 +134,7 @@ func (u *ui) protected(handler http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !u.authorised(r) {
-			writeError(w, http.StatusUnauthorized, "wrong access code")
+			writeError(w, http.StatusForbidden, "request refused")
 			return
 		}
 		handler(w, r)
@@ -145,7 +147,6 @@ type settingsRequest struct {
 	AET         string `json:"aet"`
 	LogLevel    string `json:"logLevel"`
 	Spool       string `json:"spool"`
-	UICode      string `json:"uiCode"`
 	AllowedIPs  string `json:"allowedIps"`
 	Port        int    `json:"port"`
 	MaxParallel int    `json:"maxParallel"`
@@ -157,15 +158,12 @@ func (u *ui) nextConfig(body settingsRequest) runConfig {
 	next := runConfig{
 		token: strings.TrimSpace(body.Token), url: strings.TrimSpace(body.URL),
 		aet: strings.TrimSpace(body.AET), logLevel: strings.TrimSpace(body.LogLevel),
-		spool: strings.TrimSpace(body.Spool), uiCode: strings.TrimSpace(body.UICode),
+		spool:      strings.TrimSpace(body.Spool),
 		allowedIPs: strings.TrimSpace(body.AllowedIPs),
 		port:       body.Port, parallel: body.MaxParallel, uiPort: body.UIPort, maxBackoff: body.MaxBackoff,
 	}
 	if next.token == "" {
 		next.token = u.cfg.token
-	}
-	if next.uiCode == "" {
-		next.uiCode = u.code
 	}
 	if next.spool == "" {
 		next.spool = u.cfg.spool
@@ -198,13 +196,9 @@ func (u *ui) handleSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *ui) handleReset(w http.ResponseWriter, _ *http.Request) {
-	code := readSavedSettings(u.stateDir)["KADDIO_UI_CODE"]
 	if err := clearSavedSettings(u.stateDir); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
-	}
-	if code != "" {
-		_ = writeSavedSettings(u.stateDir, map[string]string{"KADDIO_UI_CODE": code})
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	u.reloadSoon()
