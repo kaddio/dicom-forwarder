@@ -43,5 +43,8 @@ if ($env:KADDIO_NO_START) {
     Write-Host 'Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup.'
     return
 }
-Write-Host 'Starting it now. Finish the setup in the web page that opens. Press Ctrl-C to stop it.'
-& $target --open
+Write-Host 'Starting it and setting it to start when you log in.'
+& $target install-autostart
+if ($LASTEXITCODE -eq 0) { return }
+Write-Host 'Could not set up start at login, running it in this window instead. Press Ctrl-C to stop it.'
+& $target

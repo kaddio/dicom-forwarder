@@ -222,6 +222,10 @@ func runSteps(steps []step, dryRun bool) int {
 		fmt.Fprintln(os.Stderr, "Administrator rights are needed: run with sudo, or from an Administrator PowerShell.")
 		return 1
 	}
+	return runStepsWithoutAdmin(steps, dryRun)
+}
+
+func runStepsWithoutAdmin(steps []step, dryRun bool) int {
 	for _, s := range steps {
 		fmt.Println("-", s.description)
 		if dryRun {

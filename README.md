@@ -22,14 +22,14 @@ are not code-signed.
 ## Use
 
 1. In Kaddio, create a connection token under Settings > Journal > Images.
-2. The install command above also starts the program (set `KADDIO_NO_START=1` to
-   only install). To start it later, run it with no options:
+2. The install command above also starts the program in the background and sets it
+   to start when you log in (set `KADDIO_NO_START=1` to only install). To start it
+   by hand, run it with no options:
 
        kaddio-dicom-forwarder
 
-   It prints a web address. Open it (it also opens by itself in an interactive
-   terminal), paste the token, save, and the page shows the address, port and AE
-   title to enter on the machine. Use "Test connection" to check the token.
+   It prints a web address and opens it in the browser. Paste the token and save,
+   and the page shows the address, port and AE title to enter on the machine. Use "Test connection" to check the token.
 
    To skip the web page, pass the token on the command line instead:
 
@@ -56,8 +56,8 @@ are not code-signed.
 
 While running, the program serves a status and settings page on this computer
 only: <http://127.0.0.1:8080>. The address is printed when the program starts
-and when `install-service` finishes (which also offers to open it). Started by
-hand without a token, it opens the page for you so you can finish the setup there.
+and when `install-service` finishes (which also offers to open it). The program opens the page in your browser each
+time it starts, also at login. Undo the start at login with `kaddio-dicom-forwarder uninstall-autostart`.
 
 Everything can be configured on the page: Kaddio address, token, DICOM port,
 AE title, which IP addresses and AE titles may send, upload settings, spool

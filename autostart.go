@@ -1,0 +1,155 @@
+package main
+
+import (
+	"fmt"
+	"html"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"time"
+)
+
+func autostartPaths() (plist, desktop, startup string) {
+	home, _ := os.UserHomeDir()
+	plist = filepath.Join(home, "Library", "LaunchAgents", launchdLabel+".plist")
+	desktop = filepath.Join(home, ".config", "autostart", serviceName+".desktop")
+	startup = filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", serviceName+".cmd")
+	return
+}
+
+func renderLaunchAgentPlist(executable, logPath string) string {
+	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>%s</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>%s</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>StandardErrorPath</key>
+	<string>%s</string>
+</dict>
+</plist>
+`, launchdLabel, html.EscapeString(executable), html.EscapeString(logPath))
+}
+
+func renderDesktopEntry(executable string) string {
+	return fmt.Sprintf(`[Desktop Entry]
+Type=Application
+Name=Kaddio DICOM forwarder
+Exec="%s"
+Terminal=false
+X-GNOME-Autostart-enabled=true
+`, executable)
+}
+
+func renderStartupCmd(executable string) string {
+	return fmt.Sprintf("@echo off\r\nstart \"\" /min \"%s\"\r\n", executable)
+}
+
+func isListening(port int) bool {
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
+func startDetachedStep(executable string, uiPort int) step {
+	return step{
+		description: "start " + executable + " in the background",
+		run: func() error {
+			if isListening(uiPort) {
+				fmt.Println("  already running, not starting a second copy")
+				return nil
+			}
+			cmd := exec.Command(executable)
+			detach(cmd)
+			return cmd.Start()
+		},
+	}
+}
+
+func autostartInstallSteps(executable string, uiPort int) ([]step, error) {
+	plist, desktop, startup := autostartPaths()
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "darwin":
+		domain := "gui/" + strconv.Itoa(os.Getuid())
+		logPath := filepath.Join(home, "Library", "Logs", serviceName+".log")
+		return []step{
+			commandStep(true, "launchctl", "bootout", domain+"/"+launchdLabel),
+			writeFileStep(plist, renderLaunchAgentPlist(executable, logPath), 0o644, false),
+			commandStep(false, "launchctl", "bootstrap", domain, plist),
+		}, nil
+	case "linux":
+		return []step{
+			writeFileStep(desktop, renderDesktopEntry(executable), 0o644, false),
+			startDetachedStep(executable, uiPort),
+		}, nil
+	case "windows":
+		return []step{
+			writeFileStep(startup, renderStartupCmd(executable), 0o644, false),
+			startDetachedStep(executable, uiPort),
+		}, nil
+	}
+	return nil, fmt.Errorf("start at login is not supported on %s", runtime.GOOS)
+}
+
+func autostartUninstallSteps() ([]step, error) {
+	plist, desktop, startup := autostartPaths()
+	switch runtime.GOOS {
+	case "darwin":
+		return []step{
+			commandStep(true, "launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel),
+			removeStep(plist),
+		}, nil
+	case "linux":
+		return []step{removeStep(desktop)}, nil
+	case "windows":
+		return []step{removeStep(startup)}, nil
+	}
+	return nil, fmt.Errorf("start at login is not supported on %s", runtime.GOOS)
+}
+
+func runAutostartCommand(command string, args []string) int {
+	dryRun := len(args) > 0 && args[0] == "--dry-run"
+	var steps []step
+	var err error
+	if command == "uninstall-autostart" {
+		steps, err = autostartUninstallSteps()
+	} else {
+		var executable string
+		if executable, err = os.Executable(); err == nil {
+			executable, err = filepath.EvalSymlinks(executable)
+		}
+		if err == nil {
+			steps, err = autostartInstallSteps(executable, 8080)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if code := runStepsWithoutAdmin(steps, dryRun); code != 0 {
+		return code
+	}
+	if command == "install-autostart" && !dryRun {
+		fmt.Println("Installed. The forwarder now starts when you log in, and is running now.")
+		fmt.Println("Web interface: " + webAddress(8080, ""))
+	}
+	return 0
+}

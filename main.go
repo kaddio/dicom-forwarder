@@ -138,13 +138,15 @@ func run() int {
 	if len(args) > 0 && (args[0] == "install-service" || args[0] == "uninstall-service") {
 		return runServiceCommand(args[0], args[1:])
 	}
+	if len(args) > 0 && (args[0] == "install-autostart" || args[0] == "uninstall-autostart") {
+		return runAutostartCommand(args[0], args[1:])
+	}
 	if code, handled := loadConfigFromArgs(args); handled {
 		return code
 	}
 	fs := flag.NewFlagSet("kaddio-dicom-forwarder", flag.ContinueOnError)
 	cfg := defineSettings(fs)
 	check := fs.Bool("check", false, "verify token and URL, print machine settings and exit")
-	openPage := fs.Bool("open", false, "open the web interface in the browser at start")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -157,7 +159,7 @@ func run() int {
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	base := configFromFlags(cfg)
 	app := &application{
-		base: base, explicit: explicit, stateDir: base.spool, openPage: *openPage,
+		base: base, explicit: explicit, stateDir: base.spool,
 		generatedCode: randomAccessCode(), reload: make(chan struct{}, 1),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -193,7 +195,6 @@ type application struct {
 	explicit      map[string]bool
 	stateDir      string
 	generatedCode string
-	openPage      bool
 	announced     bool
 	reload        chan struct{}
 }
@@ -221,7 +222,7 @@ func (app *application) announceWebInterface(cfg runConfig, code string) {
 	if shownCode != "" {
 		fmt.Printf("Access code for changing settings: %s\n", shownCode)
 	}
-	if !app.announced && (app.openPage || (cfg.token == "" && isInteractive())) {
+	if !app.announced {
 		if err := openBrowser(webAddress(cfg.uiPort, shownCode)); err != nil {
 			fmt.Println("Could not open the browser, open the address above yourself.")
 		}

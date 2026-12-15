@@ -151,3 +151,18 @@ func TestSpoolDefaultIsReplacedForServicesButExplicitChoiceIsKept(t *testing.T) 
 		t.Errorf("explicit spool must be kept, got %s", got)
 	}
 }
+
+func TestAutostartRendering(t *testing.T) {
+	plist := renderLaunchAgentPlist("/Users/a b/.local/bin/kaddio-dicom-forwarder", "/Users/a b/log")
+	for _, want := range []string{"<string>com.kaddio.dicom-forwarder</string>", "/Users/a b/.local/bin/kaddio-dicom-forwarder"} {
+		if !strings.Contains(plist, want) {
+			t.Errorf("plist lacks %q", want)
+		}
+	}
+	if !strings.Contains(renderDesktopEntry("/opt/kaddio-dicom-forwarder"), `Exec="/opt/kaddio-dicom-forwarder"`) {
+		t.Error("desktop entry has the wrong Exec line")
+	}
+	if !strings.Contains(renderStartupCmd(`C:\x\f.exe`), "@echo off\r\nstart \"\" /min \"C:\\x\\f.exe\"") {
+		t.Error("startup script has the wrong content")
+	}
+}

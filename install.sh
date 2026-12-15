@@ -61,7 +61,11 @@ if [ -n "${KADDIO_NO_START:-}" ]; then
   echo "Next: run kaddio-dicom-forwarder and open the web address it prints to finish the setup."
   exit 0
 fi
-echo "Starting it now. Finish the setup in the web page that opens. Press Ctrl-C to stop it."
 rm -rf "$work_dir"
 trap - EXIT
-exec "$install_dir/kaddio-dicom-forwarder" --open
+echo "Starting it and setting it to start when you log in."
+if "$install_dir/kaddio-dicom-forwarder" install-autostart; then
+  exit 0
+fi
+echo "Could not set up start at login, running it in this terminal instead. Press Ctrl-C to stop it."
+exec "$install_dir/kaddio-dicom-forwarder"
