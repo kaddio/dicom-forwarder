@@ -36,35 +36,48 @@
 <fieldset>
   <legend data-i18n="settingsHeading">Settings</legend>
   <table width="100%" role="presentation">
-    <tr><td width="45%" valign="top"><label for="url" data-i18n="url">Kaddio address</label></td><td><input id="url" placeholder="https://api.kaddio.com" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="token" data-i18n="token">Token (leave empty to keep the current one)</label></td><td><input id="token" type="password" autocomplete="off" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="aet" data-i18n="aet">AE title of this receiver</label></td><td><input id="aet" maxlength="16"></td></tr>
     <tr><td width="45%" valign="top"><label for="port" data-i18n="port">DICOM port</label></td><td><input id="port" type="number" min="1" max="65535"></td></tr>
+  </table>
+  <p>
+    <button id="save" data-i18n="save">Save and restart</button>
+    <button id="check" data-i18n="check">Test connection</button>
+  </p>
+  <p id="message" role="status"></p>
+</fieldset>
+
+<details>
+  <summary data-i18n="advanced">Advanced</summary>
+  <fieldset>
+    <legend data-i18n="advancedHeading">Advanced settings</legend>
+    <table width="100%" role="presentation">
+    <tr><td width="45%" valign="top"><label for="url" data-i18n="url">Kaddio address</label></td><td><input id="url" placeholder="https://api.kaddio.com" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="maxParallel" data-i18n="parallel">Simultaneous uploads</label></td><td><input id="maxParallel" type="number" min="1" max="16"></td></tr>
     <tr><td width="45%" valign="top"><label for="allowedIps" data-i18n="allowedIps">Only accept connections from these addresses or networks (comma separated, empty allows all)</label></td><td><input id="allowedIps" placeholder="192.168.1.0/24, 10.0.0.5" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="maxBackoff" data-i18n="maxBackoff">Longest delay between upload retries (seconds)</label></td><td><input id="maxBackoff" type="number" min="5" max="86400"></td></tr>
     <tr><td width="45%" valign="top"><label for="spool" data-i18n="spool">Spool folder (files already waiting in the old folder are not moved)</label></td><td><input id="spool" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="uiPort" data-i18n="uiPort">Web interface port (0 turns this page off)</label></td><td><input id="uiPort" type="number" min="0" max="65535"></td></tr>
     <tr><td valign="top"><label for="logLevel" data-i18n="logLevel">Log level</label></td><td><select id="logLevel"><option>debug</option><option>info</option><option>warn</option><option>error</option></select></td></tr>
-  </table>
-  <p>
-    <button id="save" data-i18n="save">Save and restart</button>
-    <button id="check" data-i18n="check">Test connection</button>
-    <button id="retry" data-i18n="retry">Retry rejected files</button>
-    <button id="reset" data-i18n="reset">Remove saved settings</button>
-  </p>
-  <p>
-    <button id="checkUpdate" data-i18n="checkUpdate">Check for update</button>
-    <button id="update" data-i18n="update" hidden>Update and restart</button>
-  </p>
-  <p id="message" role="status"></p>
-</fieldset>
-
-<fieldset>
-  <legend data-i18n="logHeading">Log</legend>
-  <textarea id="log" rows="14" cols="120" readonly wrap="off"></textarea>
-  <p><button id="copyLog" data-i18n="copyLog">Copy log</button></p>
-</fieldset>
+    </table>
+    <p>
+      <button id="retry" data-i18n="retry">Retry rejected files</button>
+      <button id="reset" data-i18n="reset">Remove saved settings</button>
+    </p>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="updateHeading">Update</legend>
+    <p>
+      <button id="checkUpdate" data-i18n="checkUpdate">Check for update</button>
+      <button id="update" data-i18n="update" hidden>Update and restart</button>
+    </p>
+  </fieldset>
+  <fieldset>
+    <legend data-i18n="logHeading">Log</legend>
+    <textarea id="log" rows="14" cols="120" readonly wrap="off"></textarea>
+    <p><button id="copyLog" data-i18n="copyLog">Copy log</button></p>
+  </fieldset>
+</details>
 <script>
 const text = {
   en: {
@@ -89,7 +102,7 @@ const text = {
     confirmUiOff: "Port 0 turns this page off. Settings can then only be changed with command line flags or by editing the files. Continue?",
     needTokenFirst: "A token is required.",
     lockedHint: "Set with a command line flag, which wins over this page",
-    checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
+    advanced: "Advanced", advancedHeading: "Advanced settings", updateHeading: "Update", checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
     upToDate: "You have the latest version.", newVersion: "New version available: ", updating: "Downloading the update…",
     updated: "Updated to ", confirmUpdate: "Download the new version and restart the program?"
   },
@@ -115,7 +128,7 @@ const text = {
     confirmUiOff: "Port 0 stänger av den här sidan. Inställningar kan sedan bara ändras med kommandoradsflaggor eller genom att redigera filerna. Fortsätta?",
     needTokenFirst: "En nyckel krävs.",
     lockedHint: "Satt med en kommandoradsflagga, som gäller före den här sidan",
-    checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
+    advanced: "Avancerat", advancedHeading: "Avancerade inställningar", updateHeading: "Uppdatering", checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
     upToDate: "Du har den senaste versionen.", newVersion: "Ny version finns: ", updating: "Hämtar uppdateringen…",
     updated: "Uppdaterad till ", confirmUpdate: "Hämta den nya versionen och starta om programmet?"
   }
