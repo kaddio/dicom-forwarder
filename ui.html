@@ -47,6 +47,8 @@
   <p id="message" role="status"></p>
 </fieldset>
 
+<p id="updateNotice" role="status"></p>
+
 <details>
   <summary data-i18n="advanced">Advanced</summary>
   <fieldset>
@@ -71,6 +73,7 @@
       <button id="checkUpdate" data-i18n="checkUpdate">Check for update</button>
       <button id="update" data-i18n="update" hidden>Update and restart</button>
     </p>
+    <p id="updateMessage" role="status"></p>
   </fieldset>
   <fieldset>
     <legend data-i18n="logHeading">Log</legend>
@@ -194,15 +197,15 @@ async function refresh() {
   try { const r = await fetch("/api/status"); if (r.ok) render(await r.json()); } catch (e) { /* restarting */ }
 }
 
-function say(message, cls) {
-  const el = $("message"); el.replaceChildren();
+function say(message, cls, target) {
+  const el = $(target || "message"); el.replaceChildren();
   if (cls === "bad") { const strong = document.createElement("strong"); strong.append(message); el.append(strong); } else el.append(message);
 }
 
-async function call(path, body) {
+async function call(path, body, errorTarget) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Kaddio-Request": "1" }, body: JSON.stringify(body || {}) });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) { say(t("failed") + (data.error || r.status), "bad"); return null; }
+  if (!r.ok) { say(t("failed") + (data.error || r.status), "bad", errorTarget); return null; }
   return data;
 }
 
@@ -249,11 +252,12 @@ $("reset").onclick = async () => {
 };
 
 async function checkForUpdate(announce) {
-  const data = await call("/api/update-check");
+  const data = await call("/api/update-check", undefined, "updateMessage");
   if (!data) return;
   $("update").hidden = !data.newer;
-  if (data.newer) say(t("newVersion") + data.latest);
-  else if (announce) say(t("upToDate"), "ok");
+  $("updateNotice").textContent = data.newer ? t("newVersion") + data.latest : "";
+  if (data.newer) say(t("newVersion") + data.latest, "", "updateMessage");
+  else if (announce) say(t("upToDate"), "ok", "updateMessage");
 }
 
 async function refreshLog() {
@@ -269,11 +273,11 @@ async function refreshLog() {
 $("checkUpdate").onclick = () => checkForUpdate(true);
 $("update").onclick = async () => {
   if (!confirm(t("confirmUpdate"))) return;
-  say(t("updating"));
-  const data = await call("/api/update");
+  say(t("updating"), "", "updateMessage");
+  const data = await call("/api/update", undefined, "updateMessage");
   if (!data) return;
-  if (!data.updated) { say(t("upToDate"), "ok"); return; }
-  say(t("updated") + data.latest + ". " + t("saved"));
+  if (!data.updated) { say(t("upToDate"), "ok", "updateMessage"); return; }
+  say(t("updated") + data.latest + ". " + t("saved"), "", "updateMessage");
   for (let i = 0; i < 60; i++) {
     await new Promise(resolve => setTimeout(resolve, 750));
     try { const r = await fetch("/api/status"); if (r.ok && (await r.json()).version === data.latest) { location.reload(); return; } } catch (e) { /* restarting */ }
