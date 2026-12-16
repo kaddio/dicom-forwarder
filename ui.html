@@ -49,7 +49,15 @@
   <p id="message" role="status"></p>
 </fieldset>
 
-<p id="updateNotice" role="status"></p>
+<fieldset>
+  <legend data-i18n="versionHeading">Version</legend>
+  <p>
+    <strong id="currentVersion"></strong>
+    <button id="checkUpdate" data-i18n="checkUpdate">Check for update</button>
+    <button id="update" data-i18n="update" hidden>Update and restart</button>
+    <span id="updateMessage" role="status"></span>
+  </p>
+</fieldset>
 
 <details>
   <summary data-i18n="advanced">Advanced</summary>
@@ -71,14 +79,6 @@
     </p>
   </fieldset>
   <fieldset>
-    <legend data-i18n="updateHeading">Update</legend>
-    <p>
-      <button id="checkUpdate" data-i18n="checkUpdate">Check for update</button>
-      <button id="update" data-i18n="update" hidden>Update and restart</button>
-    </p>
-    <p id="updateMessage" role="status"></p>
-  </fieldset>
-  <fieldset>
     <legend data-i18n="logHeading">Log</legend>
     <textarea id="log" rows="14" cols="120" readonly wrap="off"></textarea>
     <p><button id="copyLog" data-i18n="copyLog">Copy log</button></p>
@@ -92,7 +92,7 @@ const text = {
     token: "Token (leave empty to keep the current one)", aet: "AE title of this receiver", port: "DICOM port",
     parallel: "Simultaneous uploads", logLevel: "Log level", save: "Save and restart", check: "Test connection",
     retry: "Retry rejected files", reset: "Remove saved settings",
-    version: "Version", running: "Running since", queued: "Waiting to upload", rejected: "Rejected by Kaddio",
+    versionHeading: "Version", running: "Running since", queued: "Waiting to upload", rejected: "Rejected by Kaddio",
     received: "Received from devices", lastReceived: "Last received", uploaded: "Uploaded", lastSuccess: "Last upload",
     lastError: "Last error", connection: "Upload", paused: "Paused, check the token", active: "Active",
     token_: "Token", never: "never",
@@ -106,7 +106,7 @@ const text = {
     spool: "Spool folder (files already waiting in the old folder are not moved)",
     uiPort: "Web interface port", autostart: "Start when I log in", problemLabel: "Not receiving: ",
     needTokenFirst: "A token is required.",
-    foreignHost: "Uploads go to a host outside kaddio.com", advanced: "Advanced", advancedHeading: "Advanced settings", updateHeading: "Update", checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
+    foreignHost: "Uploads go to a host outside kaddio.com", advanced: "Advanced", advancedHeading: "Advanced settings", checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
     upToDate: "You have the latest version.", newVersion: "New version available: ", updating: "Downloading the update…",
     updated: "Updated to ", confirmUpdate: "Download the new version and restart the program?"
   },
@@ -116,7 +116,7 @@ const text = {
     token: "Nyckel (lämna tomt för att behålla nuvarande)", aet: "AE-titel för den här mottagaren", port: "DICOM-port",
     parallel: "Samtidiga uppladdningar", logLevel: "Loggnivå", save: "Spara och starta om", check: "Testa anslutning",
     retry: "Försök igen med avvisade filer", reset: "Ta bort sparade inställningar",
-    version: "Version", running: "Igång sedan", queued: "Väntar på uppladdning", rejected: "Avvisade av Kaddio",
+    versionHeading: "Version", running: "Igång sedan", queued: "Väntar på uppladdning", rejected: "Avvisade av Kaddio",
     received: "Mottaget från enheter", lastReceived: "Senast mottaget", uploaded: "Uppladdat", lastSuccess: "Senaste uppladdning",
     lastError: "Senaste fel", connection: "Uppladdning", paused: "Pausad, kontrollera nyckeln", active: "Aktiv",
     token_: "Nyckel", never: "aldrig",
@@ -130,7 +130,7 @@ const text = {
     spool: "Spool-mapp (filer som redan väntar i den gamla mappen flyttas inte)",
     uiPort: "Port för webbgränssnittet", autostart: "Starta när jag loggar in", problemLabel: "Tar inte emot: ",
     needTokenFirst: "En nyckel krävs.",
-    foreignHost: "Uppladdning går till en värd utanför kaddio.com", advanced: "Avancerat", advancedHeading: "Avancerade inställningar", updateHeading: "Uppdatering", checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
+    foreignHost: "Uppladdning går till en värd utanför kaddio.com", advanced: "Avancerat", advancedHeading: "Avancerade inställningar", checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
     upToDate: "Du har den senaste versionen.", newVersion: "Ny version finns: ", updating: "Hämtar uppdateringen…",
     updated: "Uppdaterad till ", confirmUpdate: "Hämta den nya versionen och starta om programmet?"
   }
@@ -159,7 +159,7 @@ function row(table, label, value, cls) {
 
 function render(s) {
   const status = $("status"); status.replaceChildren();
-  row(status, t("version"), s.version);
+  $("currentVersion").textContent = s.version;
   row(status, t("running"), when(s.startedAt));
   row(status, t("connection"), s.paused ? t("paused") : t("active"), s.paused ? "bad" : "ok");
   row(status, t("queued"), s.queued);
@@ -254,7 +254,6 @@ async function checkForUpdate(announce) {
   const data = await call("/api/update-check", undefined, "updateMessage");
   if (!data) return;
   $("update").hidden = !data.newer;
-  $("updateNotice").textContent = data.newer ? t("newVersion") + data.latest : "";
   if (data.newer) say(t("newVersion") + data.latest, "", "updateMessage");
   else if (announce) say(t("upToDate"), "ok", "updateMessage");
 }
