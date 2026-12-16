@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,7 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -94,7 +93,7 @@ func checkConnection(ctx context.Context, baseURL, token string) (string, bool) 
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return fmt.Sprintf("Kaddio is reachable but rejected the token (status %d).", status), false
 	case status == http.StatusNotFound:
-		return fmt.Sprintf("%s answered 404. Check --url and that imaging is enabled.", u.endpoint), false
+		return fmt.Sprintf("%s answered 404. Check the Kaddio address and that imaging is enabled.", u.endpoint), false
 	default:
 		return fmt.Sprintf("Unexpected answer %d from %s.", status, u.endpoint), false
 	}
@@ -117,77 +116,47 @@ func main() {
 	os.Exit(run())
 }
 
-func configFromFlags(cfg settings) runConfig {
-	return runConfig{
-		token: *cfg.token, url: *cfg.url, aet: *cfg.aet, logLevel: *cfg.logLevel, spool: *cfg.spool,
-		allowedIPs: *cfg.allowedIPs,
-		port:       *cfg.port, parallel: *cfg.parallel, uiPort: *cfg.uiPort, maxBackoff: *cfg.maxBackoff,
-	}
-}
+const usage = `Settings are made on the web page that opens when the program runs.
+
+Commands:
+  (none)              run the forwarder
+  install-autostart   start when you log in
+  uninstall-autostart stop starting when you log in
+  install-service     run as a system service (needs administrator rights)
+  uninstall-service   remove the system service
+  update [--check]    install the latest release
+  uninstall           remove the program
+  --version           print the version
+`
 
 func run() int {
 	args := os.Args[1:]
-	if len(args) > 0 && (args[0] == "install-service" || args[0] == "uninstall-service") {
-		return runServiceCommand(args[0], args[1:])
+	if len(args) > 0 {
+		switch args[0] {
+		case "install-service", "uninstall-service":
+			return runServiceCommand(args[0], args[1:])
+		case "update":
+			return runUpdate(args[1:])
+		case "uninstall":
+			return runUninstall(args[1:])
+		case "install-autostart", "uninstall-autostart":
+			return runAutostartCommand(args[0], args[1:])
+		case "--version", "-version", "version":
+			fmt.Println(version)
+			return 0
+		case "help", "--help", "-help", "-h":
+			fmt.Print(usage)
+			return 0
+		}
+		fmt.Fprintln(os.Stderr, "Ignoring the command line arguments: settings are made on the web page.")
 	}
-	if len(args) > 0 && args[0] == "update" {
-		return runUpdate(args[1:])
-	}
-	if len(args) > 0 && args[0] == "uninstall" {
-		return runUninstall(args[1:])
-	}
-	if len(args) > 0 && (args[0] == "install-autostart" || args[0] == "uninstall-autostart") {
-		return runAutostartCommand(args[0], args[1:])
-	}
-	if code, handled := loadConfigFromArgs(args); handled {
-		return code
-	}
-	fs := flag.NewFlagSet("kaddio-dicom-forwarder", flag.ContinueOnError)
-	cfg := defineSettings(fs)
-	check := fs.Bool("check", false, "verify token and URL, print machine settings and exit")
-	showVersion := fs.Bool("version", false, "print version and exit")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if *showVersion {
-		fmt.Println(version)
-		return 0
-	}
-	explicit := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
-	base := configFromFlags(cfg)
-	app := &application{
-		base: base, explicit: explicit, stateDir: base.spool,
-		reload: make(chan struct{}, 1), logs: &logBuffer{},
-	}
+	app := &application{stateDir: dataDir(), reload: make(chan struct{}, 1), logs: &logBuffer{}}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	for {
-		effective := applySavedSettings(app.base, app.explicit, readSavedSettings(app.stateDir))
-		if *check {
-			if effective.token == "" {
-				fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
-				return 2
-			}
-			message, ok := checkConnection(ctx, effective.url, effective.token)
-			fmt.Println(message)
-			printMachineSettings(effective.aet, effective.port)
-			if !ok {
-				return 1
-			}
-			return 0
-		}
-		if effective.token == "" && effective.uiPort == 0 {
-			fmt.Fprintln(os.Stderr, "A token is required: use --token, KADDIO_TOKEN or --config.")
-			return 2
-		}
-		if effective.token != "" {
-			if err := validateUploadURL(effective.url); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 2
-			}
-		}
-		reload, code := app.serveOnce(ctx, effective)
+		base := defaultRunConfig()
+		base.spool = app.stateDir
+		reload, code := app.serveOnce(ctx, applySavedSettings(base, readSavedSettings(app.stateDir)))
 		if !reload {
 			return code
 		}
@@ -198,8 +167,6 @@ func run() int {
 }
 
 type application struct {
-	base         runConfig
-	explicit     map[string]bool
 	stateDir     string
 	announced    bool
 	reload       chan struct{}
@@ -224,8 +191,8 @@ func webAddress(port int) string {
 	return fmt.Sprintf("http://127.0.0.1:%d/", port)
 }
 
-func (app *application) announceWebInterface(cfg runConfig) {
-	address := webAddress(cfg.uiPort)
+func (app *application) announceWebInterface(port int) {
+	address := webAddress(port)
 	fmt.Printf("\nWeb interface: %s\n\n", linkText(address))
 	if !app.announced && os.Getenv(relaunchedEnv) == "" {
 		if err := openBrowser(address); err != nil {
@@ -242,81 +209,102 @@ func (app *application) requestReload() {
 	}
 }
 
-func (app *application) lockedSettings() []string {
-	locked := []string{}
-	for _, def := range settingDefs {
-		if app.explicit[def.flag] {
-			locked = append(locked, def.flag)
+func listenForWebInterface(preferred, dicomPort int) (net.Listener, int, error) {
+	var lastError error
+	for port := preferred; port < preferred+20 && port <= 65535; port++ {
+		if port == dicomPort {
+			continue
 		}
+		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err == nil {
+			return ln, port, nil
+		}
+		lastError = err
 	}
-	sort.Strings(locked)
-	return locked
+	return nil, 0, fmt.Errorf("no free port from %d: %v", preferred, lastError)
 }
 
 func (app *application) serveOnce(parent context.Context, cfg runConfig) (reload bool, exitCode int) {
 	log := slog.New(slog.NewTextHandler(io.MultiWriter(os.Stderr, app.logs), &slog.HandlerOptions{Level: parseLevel(cfg.logLevel)}))
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	nets, err := parseAllowedNets(cfg.allowedIPs)
-	if err != nil {
-		log.Error("invalid allowed IP list", "err", err)
-		return false, 2
-	}
+	problem := ""
 	sp, err := openSpool(cfg.spool)
 	if err != nil {
-		log.Error("cannot open spool", "dir", cfg.spool, "err", err)
-		return false, 1
-	}
-	setupNeeded := cfg.token == ""
-	var ln net.Listener
-	if !setupNeeded {
-		ln, err = net.Listen("tcp", fmt.Sprintf(":%d", cfg.port))
-		if err != nil {
-			log.Error("cannot listen", "port", cfg.port, "err", err)
+		problem = fmt.Sprintf("cannot use the spool folder %s: %v", cfg.spool, err)
+		if sp, err = openSpool(app.stateDir); err != nil {
+			log.Error("cannot open the data folder", "dir", app.stateDir, "err", err)
 			return false, 1
 		}
 	}
+	nets, err := parseAllowedNets(cfg.allowedIPs)
+	if err != nil {
+		problem = "invalid allowed IP list: " + err.Error()
+	}
+	setupNeeded := cfg.token == ""
+	if !setupNeeded {
+		if err := validateUploadURL(cfg.url); err != nil {
+			problem = err.Error()
+		}
+	}
+	var ln net.Listener
+	if !setupNeeded && problem == "" {
+		if ln, err = net.Listen("tcp", fmt.Sprintf(":%d", cfg.port)); err != nil {
+			problem = fmt.Sprintf("cannot listen on port %d: %v", cfg.port, err)
+		}
+	}
+	webListener, webPort, err := listenForWebInterface(cfg.uiPort, cfg.port)
+	if err != nil {
+		log.Error("cannot open the web interface", "err", err)
+		return false, 1
+	}
+	if err := os.WriteFile(filepath.Join(app.stateDir, uiPortFile), []byte(strconv.Itoa(webPort)), 0o644); err != nil {
+		log.Warn("cannot record the web interface port", "err", err)
+	}
 	up := newUploader(cfg.url, cfg.token, sp, cfg.parallel, log)
 	up.maxBackoff = time.Duration(cfg.maxBackoff) * time.Second
-	server := newSCP(cfg.aet, sp, log)
-	server.allowedNets = nets
-	if setupNeeded {
+	switch {
+	case problem != "":
+		log.Error("not receiving: open the web interface and correct the settings", "problem", problem)
+	case setupNeeded:
 		log.Warn("no token configured: open the web interface to finish the setup")
-	} else {
+	default:
 		log.Info("started", "version", version, "aet", cfg.aet, "port", cfg.port, "url", cfg.url, "token", redactToken(cfg.token), "spool", cfg.spool)
 		printMachineSettings(cfg.aet, cfg.port)
 	}
 
-	uiDone := make(chan struct{})
-	if cfg.uiPort > 0 {
-		web := &ui{
-			cfg: cfg, stateDir: app.stateDir, spool: sp, uploader: up, port: cfg.uiPort,
-			setupNeeded: setupNeeded, startedAt: time.Now(), log: log, locked: app.lockedSettings(), logs: app.logs,
-			relaunch: func(executable string) {
-				app.relaunchPath.Store(&executable)
-				app.requestReload()
-			},
-			reload: app.requestReload,
-		}
-		app.announceWebInterface(cfg)
-		go func() { web.serve(ctx); close(uiDone) }()
-	} else {
-		close(uiDone)
+	web := &ui{
+		cfg: cfg, stateDir: app.stateDir, spool: sp, uploader: up, port: webPort,
+		setupNeeded: setupNeeded, problem: problem, startedAt: time.Now(), log: log, logs: app.logs,
+		relaunch: func(executable string) {
+			app.relaunchPath.Store(&executable)
+			app.requestReload()
+		},
+		reload: app.requestReload,
 	}
+	uiDone := make(chan struct{})
+	app.announceWebInterface(webPort)
+	go func() { web.serve(ctx, webListener); close(uiDone) }()
 
 	uploadDone := make(chan struct{})
-	if setupNeeded {
+	if !setupNeeded && validateUploadURL(cfg.url) == nil {
+		go func() { up.run(ctx); close(uploadDone) }()
+	} else {
 		close(uploadDone)
+	}
+	if ln == nil {
 		select {
 		case <-app.reload:
 			reload = true
 		case <-ctx.Done():
 		}
 		cancel()
+		<-uploadDone
 		<-uiDone
 		return reload && parent.Err() == nil, 0
 	}
-	go func() { up.run(ctx); close(uploadDone) }()
+	server := newSCP(cfg.aet, sp, log)
+	server.allowedNets = nets
 	go func() {
 		select {
 		case <-app.reload:

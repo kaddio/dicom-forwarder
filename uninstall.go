@@ -63,10 +63,11 @@ func runUninstall(args []string) int {
 	yes := fs.Bool("yes", false, "also remove saved settings, token and waiting files without asking")
 	keepData := fs.Bool("keep-data", false, "keep saved settings, token and waiting files")
 	dryRun := fs.Bool("dry-run", false, "print what would be done without changing anything")
-	spool := fs.String("spool", envOr("KADDIO_SPOOL", defaultSpoolDir()), "folder holding saved settings and waiting files")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	folder := dataDir()
+	spool := &folder
 	executable, err := os.Executable()
 	if err == nil {
 		executable, err = filepath.EvalSymlinks(executable)

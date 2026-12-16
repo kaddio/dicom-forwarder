@@ -11,7 +11,26 @@ import (
 	"strings"
 )
 
-const savedSettingsFile = "settings.conf"
+const (
+	savedSettingsFile = "settings.conf"
+	uiPortFile        = "ui.port"
+	defaultUIPort     = 8080
+	dataDirEnv        = "KADDIO_SPOOL"
+)
+
+func dataDir() string {
+	return envOr(dataDirEnv, defaultSpoolDir())
+}
+
+func runningUIPort(stateDir string) int {
+	content, err := os.ReadFile(filepath.Join(stateDir, uiPortFile))
+	if err == nil {
+		if port, err := strconv.Atoi(strings.TrimSpace(string(content))); err == nil && port > 0 {
+			return port
+		}
+	}
+	return applySavedSettings(defaultRunConfig(), readSavedSettings(stateDir)).uiPort
+}
 
 type runConfig struct {
 	token      string
@@ -34,7 +53,6 @@ const (
 )
 
 type settingDef struct {
-	flag   string
 	env    string
 	kind   settingKind
 	string func(*runConfig) *string
@@ -42,16 +60,16 @@ type settingDef struct {
 }
 
 var settingDefs = []settingDef{
-	{flag: "token", env: "KADDIO_TOKEN", string: func(c *runConfig) *string { return &c.token }},
-	{flag: "url", env: "KADDIO_URL", string: func(c *runConfig) *string { return &c.url }},
-	{flag: "aet", env: "KADDIO_AET", string: func(c *runConfig) *string { return &c.aet }},
-	{flag: "log-level", env: "KADDIO_LOG_LEVEL", string: func(c *runConfig) *string { return &c.logLevel }},
-	{flag: "spool", env: "KADDIO_SPOOL", string: func(c *runConfig) *string { return &c.spool }},
-	{flag: "allowed-ips", env: "KADDIO_ALLOWED_IPS", string: func(c *runConfig) *string { return &c.allowedIPs }},
-	{flag: "port", env: "KADDIO_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.port }},
-	{flag: "max-parallel", env: "KADDIO_MAX_PARALLEL", kind: kindInt, number: func(c *runConfig) *int { return &c.parallel }},
-	{flag: "ui-port", env: "KADDIO_UI_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.uiPort }},
-	{flag: "max-backoff", env: "KADDIO_MAX_BACKOFF", kind: kindInt, number: func(c *runConfig) *int { return &c.maxBackoff }},
+	{env: "KADDIO_TOKEN", string: func(c *runConfig) *string { return &c.token }},
+	{env: "KADDIO_URL", string: func(c *runConfig) *string { return &c.url }},
+	{env: "KADDIO_AET", string: func(c *runConfig) *string { return &c.aet }},
+	{env: "KADDIO_LOG_LEVEL", string: func(c *runConfig) *string { return &c.logLevel }},
+	{env: "KADDIO_SPOOL", string: func(c *runConfig) *string { return &c.spool }},
+	{env: "KADDIO_ALLOWED_IPS", string: func(c *runConfig) *string { return &c.allowedIPs }},
+	{env: "KADDIO_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.port }},
+	{env: "KADDIO_MAX_PARALLEL", kind: kindInt, number: func(c *runConfig) *int { return &c.parallel }},
+	{env: "KADDIO_UI_PORT", kind: kindInt, number: func(c *runConfig) *int { return &c.uiPort }},
+	{env: "KADDIO_MAX_BACKOFF", kind: kindInt, number: func(c *runConfig) *int { return &c.maxBackoff }},
 }
 
 func savedSettingsPath(stateDir string) string {
@@ -95,21 +113,25 @@ func clearSavedSettings(stateDir string) error {
 	return nil
 }
 
-// applySavedSettings lets settings saved from the web interface override flag
-// defaults and the environment, but never a flag given on the command line.
-// An empty saved value clears the setting.
-func applySavedSettings(base runConfig, explicitFlags map[string]bool, saved map[string]string) runConfig {
+func defaultRunConfig() runConfig {
+	return runConfig{
+		url: defaultURL, aet: "KADDIO", logLevel: "info", spool: defaultSpoolDir(),
+		port: 11112, parallel: 2, uiPort: defaultUIPort, maxBackoff: 300,
+	}
+}
+
+func applySavedSettings(base runConfig, saved map[string]string) runConfig {
 	cfg := base
 	for _, def := range settingDefs {
 		value, present := saved[def.env]
-		if !present || explicitFlags[def.flag] {
+		if !present {
 			continue
 		}
 		if def.kind == kindString {
 			*def.string(&cfg) = value
 			continue
 		}
-		if n, err := strconv.Atoi(value); err == nil {
+		if n, err := strconv.Atoi(value); err == nil && n > 0 {
 			*def.number(&cfg) = n
 		}
 	}
@@ -189,10 +211,10 @@ func validateRunConfig(cfg runConfig) error {
 	if cfg.port < 1 || cfg.port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
-	if cfg.uiPort < 0 || cfg.uiPort > 65535 {
-		return fmt.Errorf("web interface port must be between 0 and 65535")
+	if cfg.uiPort < 1 || cfg.uiPort > 65535 {
+		return fmt.Errorf("web interface port must be between 1 and 65535")
 	}
-	if cfg.uiPort > 0 && cfg.port == cfg.uiPort {
+	if cfg.port == cfg.uiPort {
 		return fmt.Errorf("the DICOM port and the web interface port must differ")
 	}
 	if len(cfg.aet) < 1 || len(cfg.aet) > 16 || strings.ContainsAny(cfg.aet, "\\\n\r\t") {

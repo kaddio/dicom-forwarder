@@ -32,11 +32,6 @@ are not code-signed.
    It prints a web address and opens it in the browser. Paste the key and save,
    and the page shows the address, port and AE title to enter on the machine. Use "Test connection" to check the key.
 
-   To skip the web page, pass the key on the command line instead:
-
-       kaddio-dicom-forwarder --token <token> --check
-       kaddio-dicom-forwarder --token <token>
-
 3. Keep it running (see step 5 to run it as a service).
 
 4. On the sending device, set the DICOM destination to this computer
@@ -45,11 +40,12 @@ are not code-signed.
 5. Start it automatically at boot and restart it if it stops (run with `sudo`, or
    from an Administrator PowerShell):
 
-       kaddio-dicom-forwarder install-service --token <token>
+       kaddio-dicom-forwarder install-service
 
-   This copies the program to a system folder and registers it as a systemd
+   Then open the web page and save the connection key. This copies the program to a system folder and registers it as a systemd
    service (Linux), a launchd daemon (macOS) or a startup task running as SYSTEM
-   (Windows). The token is stored in a file only root/Administrators can read.
+   (Windows). The service keeps its own settings, in a folder only the service and
+   administrators can read.
    Add `--dry-run` to see what would be done. Remove with
    `kaddio-dicom-forwarder uninstall-service`.
 
@@ -67,18 +63,20 @@ start at login, stops the program, removes the saved settings and token (it asks
 first, `--yes` skips the question, `--keep-data` keeps them) and deletes the
 program. A system service is removed separately with `uninstall-service`.
 
-Everything can be configured on the page: Kaddio address, token, DICOM port,
+All settings are made on the page; the program takes no settings on the command line: Kaddio address, token, DICOM port,
 AE title, which IP addresses may send, upload settings, spool folder, log level,
-and the page's own port. The page also shows the latest log lines. There is no
+the page's own port, and whether it starts
+when you log in. The page also shows the latest log lines. There is no
 password: the page only answers on this computer and refuses requests from other
-websites. Anyone who can run programs on the computer can change the settings, so
-use `--ui-port 0` (turns the page off) on a shared computer.
+websites. Anyone who can run programs on the computer can change the settings. On a
+computer without a screen, reach the page over SSH with
+`ssh -L 8080:127.0.0.1:8080 user@computer`. If port 8080 is taken, the program uses
+the next free one and prints the address.
 
 The Kaddio address must start with `https://` (plain `http://` is only accepted for
 `localhost`).
 
-Run `kaddio-dicom-forwarder --help` for all options (`--url`, `--port`, `--aet`,
-`--spool`, ...). More in [docs/details.md](docs/details.md).
+More in [docs/details.md](docs/details.md).
 
 ## Notes
 

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -46,22 +45,18 @@ func installedExecutable() string {
 	}
 }
 
-func windowsConfigPath() string {
+func windowsDataDir() string {
 	base := os.Getenv("ProgramData")
 	if base == "" {
 		base = `C:\ProgramData`
 	}
-	return filepath.Join(base, "KaddioDicomForwarder", "config")
+	return filepath.Join(base, "KaddioDicomForwarder")
 }
 
-func writeFileStep(path, content string, mode os.FileMode, redact bool) step {
-	preview := content
-	if redact {
-		preview = redactSecrets(content)
-	}
+func writeFileStep(path, content string, mode os.FileMode) step {
 	return step{
 		description: fmt.Sprintf("write %s (mode %o)", path, mode),
-		preview:     preview,
+		preview:     content,
 		run: func() error {
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				return err
@@ -72,12 +67,6 @@ func writeFileStep(path, content string, mode os.FileMode, redact bool) step {
 			return os.Chmod(path, mode)
 		},
 	}
-}
-
-var tokenPattern = regexp.MustCompile(`(KADDIO_TOKEN=|<key>KADDIO_TOKEN</key>\s*<string>)[^<\n]*`)
-
-func redactSecrets(content string) string {
-	return tokenPattern.ReplaceAllString(content, "${1}…")
 }
 
 func copyBinaryStep(destination string) step {
@@ -147,8 +136,8 @@ func installSteps(s serviceSettings) ([]step, error) {
 	case "linux":
 		return []step{
 			copyBinaryStep(executable),
-			writeFileStep(systemdEnvPath, renderEnvFile(s), 0o600, true),
-			writeFileStep(systemdUnitPath, renderSystemdUnit(executable), 0o644, false),
+			writeFileStep(systemdEnvPath, renderEnvFile(s), 0o600),
+			writeFileStep(systemdUnitPath, renderSystemdUnit(executable), 0o644),
 			commandStep(false, "systemctl", "daemon-reload"),
 			commandStep(false, "systemctl", "enable", "--now", serviceName),
 			commandStep(false, "systemctl", "restart", serviceName),
@@ -157,27 +146,30 @@ func installSteps(s serviceSettings) ([]step, error) {
 		return []step{
 			copyBinaryStep(executable),
 			commandStep(true, "launchctl", "bootout", "system/"+launchdLabel),
-			writeFileStep(launchdPlistPath, renderLaunchdPlist(executable, s), 0o600, true),
+			writeFileStep(launchdPlistPath, renderLaunchdPlist(executable, s), 0o600),
 			commandStep(false, "launchctl", "bootstrap", "system", launchdPlistPath),
 			commandStep(false, "launchctl", "enable", "system/"+launchdLabel),
 		}, nil
 	case "windows":
-		config := windowsConfigPath()
-		taskFile := filepath.Join(filepath.Dir(config), "task.xml")
+		folder := windowsDataDir()
+		taskFile := filepath.Join(folder, "task.xml")
 		return []step{
 			copyBinaryStep(executable),
-			writeFileStep(config, renderEnvFile(s), 0o600, true),
-			commandStep(false, "icacls", config, "/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F"),
+			{
+				description: "create " + folder,
+				run:         func() error { return os.MkdirAll(folder, 0o755) },
+			},
+			commandStep(false, "icacls", folder, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"),
 			{
 				description: "write " + taskFile,
 				run: func() error {
-					return os.WriteFile(taskFile, encodeUTF16WithBOM(renderWindowsTaskXML(executable, config)), 0o600)
+					return os.WriteFile(taskFile, encodeUTF16WithBOM(renderWindowsTaskXML(executable)), 0o600)
 				},
 			},
 			commandStep(false, "schtasks", "/Create", "/TN", windowsTaskName, "/XML", taskFile, "/F"),
 			commandStep(true, "netsh", "advfirewall", "firewall", "add", "rule",
 				"name="+windowsTaskName, "dir=in", "action=allow", "protocol=TCP",
-				fmt.Sprintf("localport=%d", s.port), "program="+executable),
+				"program="+executable),
 			commandStep(false, "schtasks", "/Run", "/TN", windowsTaskName),
 			removeStep(taskFile),
 		}, nil
@@ -204,7 +196,6 @@ func uninstallSteps() ([]step, error) {
 			commandStep(true, "schtasks", "/End", "/TN", windowsTaskName),
 			commandStep(false, "schtasks", "/Delete", "/TN", windowsTaskName, "/F"),
 			commandStep(true, "netsh", "advfirewall", "firewall", "delete", "rule", "name="+windowsTaskName),
-			removeStep(windowsConfigPath()),
 		}, nil
 	}
 	return nil, fmt.Errorf("automatic start is not supported on %s", runtime.GOOS)
@@ -252,48 +243,27 @@ func indent(text string) string {
 
 func runServiceCommand(command string, args []string) int {
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	cfg := defineSettings(fs)
 	dryRun := fs.Bool("dry-run", false, "print what would be done without changing anything")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	var steps []step
+	var err error
 	if command == "uninstall-service" {
-		steps, err := uninstallSteps()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		return runSteps(steps, *dryRun)
+		steps, err = uninstallSteps()
+	} else {
+		steps, err = installSteps(serviceSettings{spool: serviceSpoolDir(defaultSpoolDir())})
 	}
-	if *cfg.token == "" {
-		fmt.Fprintln(os.Stderr, "A token is required: use --token or KADDIO_TOKEN.")
-		return 2
-	}
-	steps, err := installSteps(serviceSettings{
-		token:    *cfg.token,
-		url:      *cfg.url,
-		aet:      *cfg.aet,
-		spool:    serviceSpoolDir(*cfg.spool),
-		logLevel: *cfg.logLevel,
-		port:     *cfg.port,
-		parallel: *cfg.parallel,
-		uiPort:   *cfg.uiPort,
-
-		allowedIPs: *cfg.allowedIPs,
-		maxBackoff: *cfg.maxBackoff,
-	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	code := runSteps(steps, *dryRun)
-	if code == 0 && !*dryRun {
+	if code == 0 && command == "install-service" && !*dryRun {
+		address := webAddress(defaultUIPort)
 		fmt.Println("Installed. The forwarder starts automatically at boot.")
-		if *cfg.uiPort > 0 {
-			address := webAddress(*cfg.uiPort)
-			fmt.Printf("Web interface: %s\n", address)
-			offerToOpen(address)
-		}
+		fmt.Printf("Finish the setup on the web page: %s\n", address)
+		offerToOpen(address)
 	}
 	return code
 }

@@ -8,23 +8,10 @@ only after a 2xx answer. Network errors, 5xx and 429 are retried with backoff,
 and the queue survives restarts. HTTP 400/413 (Kaddio refuses the file) moves the
 file to `rejected/`; 401/403 pauses uploading for a minute and keeps all files.
 
-## Flags
+## Settings
 
-| Flag | Env | Default |
-|---|---|---|
-| `--token` | `KADDIO_TOKEN` | required |
-| `--url` | `KADDIO_URL` | `https://api.kaddio.com` |
-| `--port` | `KADDIO_PORT` | `11112` |
-| `--aet` | `KADDIO_AET` | `KADDIO` |
-| `--spool` | `KADDIO_SPOOL` | `%ProgramData%\KaddioDicomForwarder` on Windows, user cache dir elsewhere |
-| `--max-parallel` | `KADDIO_MAX_PARALLEL` | `2` |
-| `--max-backoff` | `KADDIO_MAX_BACKOFF` | `300` (seconds) |
-| `--allowed-ips` | `KADDIO_ALLOWED_IPS` | any address |
-| `--ui-port` | `KADDIO_UI_PORT` | `8080`, `0` turns the page off |
-| `--config` | | none |
-| `--log-level` | `KADDIO_LOG_LEVEL` | `info` |
-| `--check` | | verify token/URL, print machine settings, exit |
-| `--version` | | print version |
+All settings are made on the web page and stored in `settings.conf` in the data
+folder. The program reads no settings from the command line.
 
 ## Build
 
@@ -63,8 +50,8 @@ The forwarder expects `POST <url>/imaging/upload` to accept a raw
 | 401 / 403 | Bad token. Uploads pause, files are kept. |
 | 429 / 5xx / network error | Retried with backoff. |
 
-`--check` sends an authorised empty body and expects 400 (token accepted) or 401
-(token rejected).
+"Test connection" on the web page sends an authorised empty body and expects 400
+(key accepted) or 401 (key rejected).
 
 ## Disclaimer
 
@@ -77,41 +64,27 @@ no TLS or authentication.
 
 Apache License 2.0, see [LICENSE](LICENSE).
 
-## Settings and precedence
-
-Each setting can come from a flag, an environment variable or a config file
-(`--config <file>`, one `KADDIO_*=value` per line, `#` comments). Precedence:
-flag, then environment, then config file, then default.
-
-| Flag | Env |
-|---|---|
-| `--token` | `KADDIO_TOKEN` |
-| `--url` | `KADDIO_URL` |
-| `--port` | `KADDIO_PORT` |
-| `--aet` | `KADDIO_AET` |
-| `--spool` | `KADDIO_SPOOL` |
-| `--max-parallel` | `KADDIO_MAX_PARALLEL` |
-| `--log-level` | `KADDIO_LOG_LEVEL` |
-
 ## Autostart details
 
-`install-service` takes the same settings as a normal run.
+`install-service` takes no settings: finish the setup on the web page afterwards.
+The service definition only names the data folder (`KADDIO_SPOOL`).
 
-| OS | Mechanism | Settings stored in | Logs |
+| OS | Mechanism | Service definition | Logs |
 |---|---|---|---|
 | Linux | systemd unit `kaddio-dicom-forwarder` (`DynamicUser`, `Restart=always`) | `/etc/kaddio-dicom-forwarder.env` (0600) | `journalctl -u kaddio-dicom-forwarder` |
 | macOS | launchd daemon `com.kaddio.dicom-forwarder` (`KeepAlive`) | the plist in `/Library/LaunchDaemons` (0600) | `/var/log/kaddio-dicom-forwarder.log` |
-| Windows | scheduled task "Kaddio DICOM forwarder", at boot, as SYSTEM, restarts on failure | `%ProgramData%\KaddioDicomForwarder\config` (SYSTEM and Administrators only) | none by default |
+| Windows | scheduled task "Kaddio DICOM forwarder", at boot, as SYSTEM, restarts on failure | task in Task Scheduler | none by default |
 
 The spool defaults to `/var/lib/kaddio-dicom-forwarder` (Linux),
 `/Library/Application Support/KaddioDicomForwarder` (macOS) and
-`%ProgramData%\KaddioDicomForwarder` (Windows). Re-running `install-service`
-updates the settings and restarts the service. `uninstall-service` keeps the spool.
+`%ProgramData%\KaddioDicomForwarder` (Windows, readable by SYSTEM and
+Administrators only). Re-running `install-service` updates the program and restarts
+the service. `uninstall-service` keeps the spool.
 On Windows an inbound firewall rule for the port is added on a best-effort basis.
 
 ## Web interface details
 
-- Listens on `127.0.0.1` only (`--ui-port`, default 8080) and refuses requests whose
+- Listens on `127.0.0.1` only (default port 8080, the next free one if taken) and refuses requests whose
   `Host` header is not `127.0.0.1`, `localhost` or `[::1]` on that port.
 - Status never shows the full token. Every change (save settings, test connection,
   retry rejected, remove saved settings, update, read the log) is a POST that needs
@@ -119,14 +92,14 @@ On Windows an inbound firewall rule for the port is added on a best-effort basis
   matches the page. A web page on another site cannot set that header without a
   CORS preflight, which is not answered, so it cannot change anything. There is no
   password: any program running as a user on the computer can use the page.
-- Settings saved from the page are written to `settings.conf` in the spool folder
-  (mode 0600) and win over environment variables and the config file, but not
-  over flags given on the command line (those fields are disabled in the page).
-  "Remove saved settings" deletes the file. Saving restarts the receiver inside
-  the process, so the service manager is not involved.
+- Settings are written to `settings.conf` in the data folder (mode 0600). "Remove
+  saved settings" deletes the file. Saving restarts the receiver inside the process.
 - Every setting can be edited on the page, including the spool folder and the page's own port. Without a token the receiver does not start and the page shows a setup banner; saving a token starts it.
-- `--allowed-ips` (addresses or CIDR networks) limits who may send: other addresses are disconnected. AE titles are not checked, as the sender can claim any.
-- `--max-backoff` is the longest delay in seconds between upload retries.
+- "Allowed addresses" (IP addresses or CIDR networks) limits who may send: other addresses are disconnected. AE titles are not checked, as the sender can claim any.
+- "Start when I log in" adds or removes the login item. It is hidden when a system
+  service is installed.
+- If the DICOM port is busy or the spool folder cannot be used, the page stays up and
+  says why, so the setting can be corrected.
 - The Kaddio address must use `https://` (plain `http://` is only accepted for `localhost`). The token is sent to that address, so the page marks any host outside `kaddio.com` in red.
 - The page opens in the browser at every start, and its link is printed.
 - "Update and restart" downloads the latest release, verifies its checksum, replaces the program file and starts the new version in place. It needs write access to the program's folder.

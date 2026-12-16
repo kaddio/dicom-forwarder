@@ -177,18 +177,31 @@ func TestRetryRejectedMovesFilesBackToTheQueue(t *testing.T) {
 	}
 }
 
-func TestSavedSettingsOverrideEnvironmentButNotCommandLineFlags(t *testing.T) {
-	base := runConfig{token: "env-token", url: "https://env", aet: "ENV", logLevel: "info", port: 11112, parallel: 2}
-	saved := map[string]string{"KADDIO_AET": "SAVED", "KADDIO_PORT": "11200", "KADDIO_URL": "https://saved", "KADDIO_MAX_PARALLEL": "bad"}
-	got := applySavedSettings(base, map[string]bool{"url": true}, saved)
+func TestSavedSettingsOverrideDefaults(t *testing.T) {
+	saved := map[string]string{"KADDIO_AET": "SAVED", "KADDIO_PORT": "11200", "KADDIO_MAX_PARALLEL": "bad", "KADDIO_UI_PORT": "0"}
+	got := applySavedSettings(defaultRunConfig(), saved)
 	if got.aet != "SAVED" || got.port != 11200 {
-		t.Errorf("saved values should win over environment: %+v", got)
+		t.Errorf("saved values should win over defaults: %+v", got)
 	}
-	if got.url != "https://env" {
-		t.Errorf("an explicit flag must win over saved settings: %+v", got)
+	if got.parallel != 2 || got.uiPort != defaultUIPort || got.url != defaultURL {
+		t.Errorf("unusable or missing saved values keep the default: %+v", got)
 	}
-	if got.parallel != 2 || got.token != "env-token" {
-		t.Errorf("unparsable or missing saved values keep the base: %+v", got)
+}
+
+func TestWebInterfaceMovesToTheNextFreePort(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	preferred := busy.Addr().(*net.TCPAddr).Port
+	ln, port, err := listenForWebInterface(preferred, 11112)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if port == preferred {
+		t.Fatalf("expected another port than %d", preferred)
 	}
 }
 
@@ -235,11 +248,9 @@ func TestEmptyAllowListsAllowEveryone(t *testing.T) {
 	}
 }
 
-func TestSavedSettingsCanClearAValueButNotAnExplicitFlag(t *testing.T) {
-	base := runConfig{allowedIPs: "10.0.0.0/8", aet: "A", spool: "/s"}
-	saved := map[string]string{"KADDIO_ALLOWED_IPS": "", "KADDIO_AET": ""}
-	got := applySavedSettings(base, map[string]bool{"aet": true}, saved)
-	if got.allowedIPs != "" || got.aet != "A" {
+func TestSavedSettingsCanClearAValue(t *testing.T) {
+	got := applySavedSettings(runConfig{allowedIPs: "10.0.0.0/8"}, map[string]string{"KADDIO_ALLOWED_IPS": ""})
+	if got.allowedIPs != "" {
 		t.Fatalf("%+v", got)
 	}
 }

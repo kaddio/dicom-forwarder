@@ -87,6 +87,62 @@ func startDetachedStep(executable string, uiPort int) step {
 	}
 }
 
+func canAutostart() bool {
+	return os.Getenv(dataDirEnv) == "" && !systemServiceInstalled()
+}
+
+func autostartEnabled() bool {
+	plist, desktop, startup := autostartPaths()
+	path := map[string]string{"darwin": plist, "linux": desktop, "windows": startup}[runtime.GOOS]
+	_, err := os.Stat(path)
+	return path != "" && err == nil
+}
+
+func currentExecutable() (string, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(executable)
+}
+
+func autostartFileStep(executable string) (step, error) {
+	plist, desktop, startup := autostartPaths()
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "darwin":
+		logPath := filepath.Join(home, "Library", "Logs", serviceName+".log")
+		return writeFileStep(plist, renderLaunchAgentPlist(executable, logPath), 0o644), nil
+	case "linux":
+		return writeFileStep(desktop, renderDesktopEntry(executable), 0o644), nil
+	case "windows":
+		return writeFileStep(startup, renderStartupScript(executable), 0o644), nil
+	}
+	return step{}, fmt.Errorf("start at login is not supported on %s", runtime.GOOS)
+}
+
+func setAutostart(enabled bool) error {
+	if !enabled {
+		plist, desktop, startup := autostartPaths()
+		paths := map[string][]string{"darwin": {plist}, "linux": {desktop}, "windows": {startup, legacyStartupPath()}}
+		for _, path := range paths[runtime.GOOS] {
+			if err := removeStep(path).run(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	executable, err := currentExecutable()
+	if err != nil {
+		return err
+	}
+	write, err := autostartFileStep(executable)
+	if err != nil {
+		return err
+	}
+	return write.run()
+}
+
 func autostartInstallSteps(executable string, uiPort int) ([]step, error) {
 	plist, desktop, startup := autostartPaths()
 	home, _ := os.UserHomeDir()
@@ -96,18 +152,18 @@ func autostartInstallSteps(executable string, uiPort int) ([]step, error) {
 		logPath := filepath.Join(home, "Library", "Logs", serviceName+".log")
 		return []step{
 			commandStep(true, "launchctl", "bootout", domain+"/"+launchdLabel),
-			writeFileStep(plist, renderLaunchAgentPlist(executable, logPath), 0o644, false),
+			writeFileStep(plist, renderLaunchAgentPlist(executable, logPath), 0o644),
 			commandStep(false, "launchctl", "bootstrap", domain, plist),
 		}, nil
 	case "linux":
 		return []step{
-			writeFileStep(desktop, renderDesktopEntry(executable), 0o644, false),
+			writeFileStep(desktop, renderDesktopEntry(executable), 0o644),
 			startDetachedStep(executable, uiPort),
 		}, nil
 	case "windows":
 		return []step{
 			removeStep(legacyStartupPath()),
-			writeFileStep(startup, renderStartupScript(executable), 0o644, false),
+			writeFileStep(startup, renderStartupScript(executable), 0o644),
 			startDetachedStep(executable, uiPort),
 		}, nil
 	}
@@ -142,7 +198,7 @@ func runAutostartCommand(command string, args []string) int {
 			executable, err = filepath.EvalSymlinks(executable)
 		}
 		if err == nil {
-			steps, err = autostartInstallSteps(executable, 8080)
+			steps, err = autostartInstallSteps(executable, runningUIPort(dataDir()))
 		}
 	}
 	if err != nil {
@@ -154,7 +210,7 @@ func runAutostartCommand(command string, args []string) int {
 	}
 	if command == "install-autostart" && !dryRun {
 		fmt.Println("Installed. The forwarder now starts when you log in, and is running now.")
-		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(8080)))
+		fmt.Printf("\nWeb interface: %s\n\n", linkText(webAddress(runningUIPort(dataDir()))))
 	}
 	return 0
 }

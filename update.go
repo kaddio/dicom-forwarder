@@ -144,18 +144,21 @@ func installLatest(client *http.Client, tag string) (string, error) {
 func restartAfterUpdate(executable string) error {
 	plist, _, _ := autostartPaths()
 	if _, err := os.Stat(plist); runtime.GOOS == "darwin" && err == nil {
-		return exec.Command("launchctl", "kickstart", "-k", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel).Run()
+		if exec.Command("launchctl", "kickstart", "-k", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel).Run() == nil {
+			return nil
+		}
 	}
-	if !isListening(8080) {
+	port := runningUIPort(dataDir())
+	if !isListening(port) {
 		return nil
 	}
 	if err := stopRunningStep().run(); err != nil {
 		return err
 	}
-	for i := 0; i < 20 && isListening(8080); i++ {
+	for i := 0; i < 20 && isListening(port); i++ {
 		time.Sleep(250 * time.Millisecond)
 	}
-	return startDetachedStep(executable, 8080).run()
+	return startDetachedStep(executable, port).run()
 }
 
 func runUpdate(args []string) int {

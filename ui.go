@@ -29,7 +29,7 @@ type ui struct {
 	relaunch    func(executable string)
 	logs        *logBuffer
 	log         *slog.Logger
-	locked      []string
+	problem     string
 }
 
 type statusResponse struct {
@@ -56,7 +56,9 @@ type statusResponse struct {
 	Paused        bool     `json:"paused"`
 	HasSavedEdits bool     `json:"hasSavedEdits"`
 	SetupNeeded   bool     `json:"setupNeeded"`
-	Locked        []string `json:"locked"`
+	Problem       string   `json:"problem"`
+	Autostart     bool     `json:"autostart"`
+	CanAutostart  bool     `json:"canAutostart"`
 	ForeignHost   string   `json:"foreignHost"`
 }
 
@@ -88,7 +90,7 @@ func (u *ui) status() statusResponse {
 		Received: u.spool.received.Load(), LastReceived: formatTime(lastReceived),
 		Uploaded: stats.Uploaded, LastSuccess: formatTime(stats.LastSuccess),
 		LastError: stats.LastError, Paused: stats.Paused, HasSavedEdits: saved,
-		SetupNeeded: u.setupNeeded, Locked: u.locked, ForeignHost: urlWarning(u.cfg.url),
+		SetupNeeded: u.setupNeeded, Problem: u.problem, Autostart: autostartEnabled(), CanAutostart: canAutostart(), ForeignHost: urlWarning(u.cfg.url),
 	}
 }
 
@@ -192,7 +194,11 @@ func (u *ui) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.log.Info("settings changed from the web interface", "url", next.url, "port", next.port, "aet", next.aet, "uiPort", next.uiPort)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "uiPort": next.uiPort})
+	port := next.uiPort
+	if next.uiPort == u.cfg.uiPort {
+		port = u.port
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "uiPort": port})
 	u.reloadSoon()
 }
 
@@ -239,6 +245,25 @@ func (u *ui) handleRetryRejected(w http.ResponseWriter, _ *http.Request) {
 
 func (u *ui) handleLogs(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"text": u.logs.text()})
+}
+
+func (u *ui) handleAutostart(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	if !canAutostart() {
+		writeError(w, http.StatusConflict, "the system service already starts the program")
+		return
+	}
+	if err := setAutostart(body.Enabled); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"enabled": body.Enabled})
 }
 
 func (u *ui) handleUpdateCheck(w http.ResponseWriter, _ *http.Request) {
@@ -294,6 +319,7 @@ func (u *ui) handler() http.Handler {
 	mux.HandleFunc("/api/settings/reset", u.protected(u.handleReset))
 	mux.HandleFunc("/api/check", u.protected(u.handleCheck))
 	mux.HandleFunc("/api/retry-rejected", u.protected(u.handleRetryRejected))
+	mux.HandleFunc("/api/autostart", u.protected(u.handleAutostart))
 	mux.HandleFunc("/api/logs", u.protected(u.handleLogs))
 	mux.HandleFunc("/api/update-check", u.protected(u.handleUpdateCheck))
 	mux.HandleFunc("/api/update", u.protected(u.handleUpdate))
@@ -309,12 +335,7 @@ func (u *ui) handler() http.Handler {
 	})
 }
 
-func (u *ui) serve(ctx context.Context) {
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", u.port))
-	if err != nil {
-		u.log.Warn("web interface disabled, cannot listen", "port", u.port, "err", err)
-		return
-	}
+func (u *ui) serve(ctx context.Context, ln net.Listener) {
 	server := &http.Server{Handler: u.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

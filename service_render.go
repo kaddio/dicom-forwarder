@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"html"
-	"strconv"
 	"strings"
 	"unicode/utf16"
 )
@@ -18,39 +17,11 @@ const (
 )
 
 type serviceSettings struct {
-	token    string
-	url      string
-	aet      string
-	spool    string
-	logLevel string
-	port     int
-	parallel int
-	uiPort   int
-
-	allowedIPs string
-	maxBackoff int
+	spool string
 }
 
 func (s serviceSettings) environment() [][2]string {
-	pairs := [][2]string{
-		{"KADDIO_TOKEN", s.token},
-		{"KADDIO_URL", s.url},
-		{"KADDIO_AET", s.aet},
-		{"KADDIO_SPOOL", s.spool},
-		{"KADDIO_LOG_LEVEL", s.logLevel},
-		{"KADDIO_PORT", strconv.Itoa(s.port)},
-		{"KADDIO_MAX_PARALLEL", strconv.Itoa(s.parallel)},
-		{"KADDIO_UI_PORT", strconv.Itoa(s.uiPort)},
-		{"KADDIO_ALLOWED_IPS", s.allowedIPs},
-		{"KADDIO_MAX_BACKOFF", strconv.Itoa(s.maxBackoff)},
-	}
-	var set [][2]string
-	for _, pair := range pairs {
-		if pair[1] != "" {
-			set = append(set, pair)
-		}
-	}
-	return set
+	return [][2]string{{dataDirEnv, s.spool}}
 }
 
 func quoteIfNeeded(value string) string {
@@ -117,7 +88,7 @@ func renderLaunchdPlist(executable string, s serviceSettings) string {
 `, launchdLabel, html.EscapeString(executable), env.String())
 }
 
-func renderWindowsTaskXML(executable, configPath string) string {
+func renderWindowsTaskXML(executable string) string {
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -148,11 +119,10 @@ func renderWindowsTaskXML(executable, configPath string) string {
   <Actions Context="Author">
     <Exec>
       <Command>%s</Command>
-      <Arguments>--config "%s"</Arguments>
     </Exec>
   </Actions>
 </Task>
-`, html.EscapeString(executable), html.EscapeString(configPath))
+`, html.EscapeString(executable))
 }
 
 func encodeUTF16WithBOM(text string) []byte {

@@ -13,6 +13,8 @@
 <td valign="middle" align="right"><font color="#ffffff" size="4"><strong data-i18n="headerTitle">DICOM forwarder</strong></font></td>
 </tr></table>
 
+<p id="problem" role="alert" hidden><strong></strong></p>
+
 <div id="setup" hidden>
   <p><strong data-i18n="setupTitle">Setup needed</strong><br>
   <span data-i18n="setupText">Enter the connection token from Kaddio (Organization settings > Images) below and save. The receiver starts when a token is set.</span></p>
@@ -59,8 +61,9 @@
     <tr><td width="45%" valign="top"><label for="allowedIps" data-i18n="allowedIps">Only accept connections from these addresses or networks (comma separated, empty allows all)</label></td><td><input id="allowedIps" placeholder="192.168.1.0/24, 10.0.0.5" size="60"></td></tr>
     <tr><td width="45%" valign="top"><label for="maxBackoff" data-i18n="maxBackoff">Longest delay between upload retries (seconds)</label></td><td><input id="maxBackoff" type="number" min="5" max="86400"></td></tr>
     <tr><td width="45%" valign="top"><label for="spool" data-i18n="spool">Spool folder (files already waiting in the old folder are not moved)</label></td><td><input id="spool" size="60"></td></tr>
-    <tr><td width="45%" valign="top"><label for="uiPort" data-i18n="uiPort">Web interface port (0 turns this page off)</label></td><td><input id="uiPort" type="number" min="0" max="65535"></td></tr>
+    <tr><td width="45%" valign="top"><label for="uiPort" data-i18n="uiPort">Web interface port</label></td><td><input id="uiPort" type="number" min="1" max="65535"></td></tr>
     <tr><td valign="top"><label for="logLevel" data-i18n="logLevel">Log level</label></td><td><select id="logLevel"><option>debug</option><option>info</option><option>warn</option><option>error</option></select></td></tr>
+    <tr id="autostartRow" hidden><td valign="top"><label for="autostart" data-i18n="autostart">Start when I log in</label></td><td><input id="autostart" type="checkbox"></td></tr>
     </table>
     <p>
       <button id="retry" data-i18n="retry">Retry rejected files</button>
@@ -92,7 +95,7 @@ const text = {
     version: "Version", running: "Running since", queued: "Waiting to upload", rejected: "Rejected by Kaddio",
     received: "Received from devices", lastReceived: "Last received", uploaded: "Uploaded", lastSuccess: "Last upload",
     lastError: "Last error", connection: "Upload", paused: "Paused, check the token", active: "Active",
-    token_: "Token", savedEdits: "Settings saved here override flags and environment", never: "never",
+    token_: "Token", never: "never",
     host: "Host / IP", portLabel: "Port", aetLabel: "AE title", noAddress: "(no network address found)",
     saved: "Saved. Restarting…", back: "Back online.",
     retried: "Files put back in the queue: ", resetDone: "Saved settings removed. Restarting…", failed: "Failed: ",
@@ -101,10 +104,8 @@ const text = {
     allowedIps: "Only accept connections from these addresses or networks (comma separated, empty allows all)",
     maxBackoff: "Longest delay between upload retries (seconds)",
     spool: "Spool folder (files already waiting in the old folder are not moved)",
-    uiPort: "Web interface port (0 turns this page off)",
-    confirmUiOff: "Port 0 turns this page off. Settings can then only be changed with command line flags or by editing the files. Continue?",
+    uiPort: "Web interface port", autostart: "Start when I log in", problemLabel: "Not receiving: ",
     needTokenFirst: "A token is required.",
-    lockedHint: "Set with a command line flag, which wins over this page",
     foreignHost: "Uploads go to a host outside kaddio.com", advanced: "Advanced", advancedHeading: "Advanced settings", updateHeading: "Update", checkUpdate: "Check for update", update: "Update and restart", logHeading: "Log", copyLog: "Copy log",
     upToDate: "You have the latest version.", newVersion: "New version available: ", updating: "Downloading the update…",
     updated: "Updated to ", confirmUpdate: "Download the new version and restart the program?"
@@ -118,7 +119,7 @@ const text = {
     version: "Version", running: "Igång sedan", queued: "Väntar på uppladdning", rejected: "Avvisade av Kaddio",
     received: "Mottaget från enheter", lastReceived: "Senast mottaget", uploaded: "Uppladdat", lastSuccess: "Senaste uppladdning",
     lastError: "Senaste fel", connection: "Uppladdning", paused: "Pausad, kontrollera nyckeln", active: "Aktiv",
-    token_: "Nyckel", savedEdits: "Inställningar sparade här gäller före flaggor och miljövariabler", never: "aldrig",
+    token_: "Nyckel", never: "aldrig",
     host: "Värd / IP", portLabel: "Port", aetLabel: "AE-titel", noAddress: "(ingen nätverksadress hittades)",
     saved: "Sparat. Startar om…", back: "Igång igen.",
     retried: "Filer som lagts tillbaka i kön: ", resetDone: "Sparade inställningar borttagna. Startar om…", failed: "Misslyckades: ",
@@ -127,10 +128,8 @@ const text = {
     allowedIps: "Ta bara emot anslutningar från dessa adresser eller nätverk (kommaseparerat, tomt tillåter alla)",
     maxBackoff: "Längsta väntetid mellan uppladdningsförsök (sekunder)",
     spool: "Spool-mapp (filer som redan väntar i den gamla mappen flyttas inte)",
-    uiPort: "Port för webbgränssnittet (0 stänger av den här sidan)",
-    confirmUiOff: "Port 0 stänger av den här sidan. Inställningar kan sedan bara ändras med kommandoradsflaggor eller genom att redigera filerna. Fortsätta?",
+    uiPort: "Port för webbgränssnittet", autostart: "Starta när jag loggar in", problemLabel: "Tar inte emot: ",
     needTokenFirst: "En nyckel krävs.",
-    lockedHint: "Satt med en kommandoradsflagga, som gäller före den här sidan",
     foreignHost: "Uppladdning går till en värd utanför kaddio.com", advanced: "Avancerat", advancedHeading: "Avancerade inställningar", updateHeading: "Uppdatering", checkUpdate: "Sök efter uppdatering", update: "Uppdatera och starta om", logHeading: "Logg", copyLog: "Kopiera loggen",
     upToDate: "Du har den senaste versionen.", newVersion: "Ny version finns: ", updating: "Hämtar uppdateringen…",
     updated: "Uppdaterad till ", confirmUpdate: "Hämta den nya versionen och starta om programmet?"
@@ -172,19 +171,16 @@ function render(s) {
   row(status, t("lastError"), s.lastError || "-", s.lastError ? "bad" : "muted");
   row(status, t("token_"), s.tokenPrefix);
   if (s.foreignHost) row(status, t("foreignHost"), s.foreignHost, "bad");
-  if (s.hasSavedEdits) row(status, "", t("savedEdits"), "muted");
   const machine = $("machine"); machine.replaceChildren();
   if (!s.addresses.length) row(machine, t("host"), t("noAddress"));
   s.addresses.forEach(ip => row(machine, t("host"), ip));
   row(machine, t("portLabel"), s.port);
   row(machine, t("aetLabel"), s.aet);
   $("setup").hidden = !s.setupNeeded;
-  const inputs = { token: "token", url: "url", aet: "aet", port: "port", "max-parallel": "maxParallel", "log-level": "logLevel",
-    spool: "spool", "ui-port": "uiPort", "allowed-ips": "allowedIps", "max-backoff": "maxBackoff" };
-  Object.entries(inputs).forEach(([flagName, id]) => {
-    const locked = (s.locked || []).includes(flagName);
-    $(id).disabled = locked; $(id).title = locked ? t("lockedHint") : "";
-  });
+  $("problem").hidden = !s.problem;
+  $("problem").firstChild.textContent = s.problem ? t("problemLabel") + s.problem : "";
+  $("autostartRow").hidden = !s.canAutostart;
+  $("autostart").checked = s.autostart;
   if (!filled) {
     $("url").value = s.url; $("aet").value = s.aet; $("port").value = s.port;
     $("maxParallel").value = s.maxParallel; $("logLevel").value = s.logLevel; $("spool").value = s.spool;
@@ -231,16 +227,19 @@ async function waitForRestart(doneMessage, newPort) {
 
 $("save").onclick = async () => {
   const values = formValues();
-  if (values.uiPort === 0 && !confirm(t("confirmUiOff"))) return;
   const answer = await call("/api/settings", values);
   if (answer) {
     say(t("saved")); $("token").value = "";
-    await waitForRestart(t("back"), values.uiPort);
+    await waitForRestart(t("back"), answer.uiPort);
   }
 };
 $("check").onclick = async () => {
   const data = await call("/api/check", formValues());
   if (data) say(data.message, data.ok ? "ok" : "bad");
+};
+$("autostart").onchange = async () => {
+  await call("/api/autostart", { enabled: $("autostart").checked });
+  refresh();
 };
 $("retry").onclick = async () => {
   const data = await call("/api/retry-rejected");
