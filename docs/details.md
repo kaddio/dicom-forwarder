@@ -14,10 +14,14 @@ file to `rejected/`; 401/403 pauses uploading for a minute and keeps all files.
 |---|---|---|
 | `--token` | `KADDIO_TOKEN` | required |
 | `--url` | `KADDIO_URL` | `https://api.kaddio.com` |
-| `--port` | | `11112` |
+| `--port` | `KADDIO_PORT` | `11112` |
 | `--aet` | `KADDIO_AET` | `KADDIO` |
 | `--spool` | `KADDIO_SPOOL` | `%ProgramData%\KaddioDicomForwarder` on Windows, user cache dir elsewhere |
-| `--max-parallel` | | `2` |
+| `--max-parallel` | `KADDIO_MAX_PARALLEL` | `2` |
+| `--max-backoff` | `KADDIO_MAX_BACKOFF` | `300` (seconds) |
+| `--allowed-ips` | `KADDIO_ALLOWED_IPS` | any address |
+| `--ui-port` | `KADDIO_UI_PORT` | `8080`, `0` turns the page off |
+| `--config` | | none |
 | `--log-level` | `KADDIO_LOG_LEVEL` | `info` |
 | `--check` | | verify token/URL, print machine settings, exit |
 | `--version` | | print version |
@@ -40,7 +44,7 @@ file to `rejected/`; 401/403 pauses uploading for a minute and keeps all files.
 
 ## Token
 
-The token is created in Kaddio under Organization settings > Images > Connections.
+The token is the connection key created in Kaddio under Organization settings > Images.
 It is a dedicated per-organisation upload token: only a hash is stored in Kaddio,
 it is shown once, it can be revoked per device, and it can do nothing except add
 files to that organisation's review queue. Use one token per forwarder so a

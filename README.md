@@ -21,17 +21,18 @@ are not code-signed.
 
 ## Use
 
-1. In Kaddio, create a connection token under Organization settings > Images.
+1. In Kaddio, create a connection under Organization settings > Images and copy its
+   connection key. The forwarder calls this key the token.
 2. The install command above also starts the program in the background and sets it
    to start when you log in (set `KADDIO_NO_START=1` to only install). To start it
    by hand, run it with no options:
 
        kaddio-dicom-forwarder
 
-   It prints a web address and opens it in the browser. Paste the token and save,
-   and the page shows the address, port and AE title to enter on the machine. Use "Test connection" to check the token.
+   It prints a web address and opens it in the browser. Paste the key and save,
+   and the page shows the address, port and AE title to enter on the machine. Use "Test connection" to check the key.
 
-   To skip the web page, pass the token on the command line instead:
+   To skip the web page, pass the key on the command line instead:
 
        kaddio-dicom-forwarder --token <token> --check
        kaddio-dicom-forwarder --token <token>
@@ -72,6 +73,9 @@ and the page's own port. The page also shows the latest log lines. There is no
 password: the page only answers on this computer and refuses requests from other
 websites. Anyone who can run programs on the computer can change the settings, so
 use `--ui-port 0` (turns the page off) on a shared computer.
+
+The Kaddio address must start with `https://` (plain `http://` is only accepted for
+`localhost`).
 
 Run `kaddio-dicom-forwarder --help` for all options (`--url`, `--port`, `--aet`,
 `--spool`, ...). More in [docs/details.md](docs/details.md).
