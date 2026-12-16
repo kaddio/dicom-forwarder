@@ -16,8 +16,10 @@
 <p id="problem" role="alert" hidden><strong></strong></p>
 
 <div id="setup" hidden>
-  <p><strong data-i18n="setupTitle">Setup needed</strong><br>
-  <span data-i18n="setupText">Enter the connection token from Kaddio (Organization settings > Images) below and save. The receiver starts when a token is set.</span></p>
+<table width="100%" bgcolor="#fff3cd" cellpadding="12" cellspacing="0" border="1" bordercolor="#b8860b" role="alert"><tr><td>
+  <font size="4"><strong data-i18n="setupTitle">No token set: nothing is received or uploaded</strong></font><br>
+  <span data-i18n="setupText">Paste the connection key from Kaddio (Organization settings > Images) in the Token field below and click "Save and restart".</span>
+</td></tr></table>
 </div>
 
 <table width="100%" role="presentation"><tr>
@@ -104,7 +106,7 @@ const text = {
     saved: "Saved. Restarting…", back: "Back online.",
     retried: "Files put back in the queue: ", resetDone: "Saved settings removed. Restarting…", failed: "Failed: ",
     confirmReset: "Remove settings saved from this page?",
-    setupTitle: "Setup needed", setupText: "Enter the connection token from Kaddio (Organization settings > Images) below and save. The receiver starts when a token is set.",
+    setupTitle: "No token set: nothing is received or uploaded", setupText: "Paste the connection key from Kaddio (Organization settings > Images) in the Token field below and click \"Save and restart\".", notSet: "Not set", notSetUp: "Off, no token",
     allowedIps: "Only accept connections from these addresses or networks (comma separated, empty allows all)",
     maxBackoff: "Longest delay between upload retries (seconds)",
     spool: "Spool folder (files already waiting in the old folder are not moved)",
@@ -128,7 +130,7 @@ const text = {
     saved: "Sparat. Startar om…", back: "Igång igen.",
     retried: "Filer som lagts tillbaka i kön: ", resetDone: "Sparade inställningar borttagna. Startar om…", failed: "Misslyckades: ",
     confirmReset: "Ta bort inställningar som sparats från den här sidan?",
-    setupTitle: "Inställning krävs", setupText: "Ange anslutningsnyckeln från Kaddio (Organisationsinställningar > Bilder) nedan och spara. Mottagaren startar när en nyckel är angiven.",
+    setupTitle: "Ingen nyckel angiven: inget tas emot eller laddas upp", setupText: "Klistra in anslutningsnyckeln från Kaddio (Organisationsinställningar > Bilder) i fältet Nyckel nedan och klicka på \"Spara och starta om\".", notSet: "Inte angiven", notSetUp: "Av, ingen nyckel",
     allowedIps: "Ta bara emot anslutningar från dessa adresser eller nätverk (kommaseparerat, tomt tillåter alla)",
     maxBackoff: "Längsta väntetid mellan uppladdningsförsök (sekunder)",
     spool: "Spool-mapp (filer som redan väntar i den gamla mappen flyttas inte)",
@@ -165,7 +167,8 @@ function render(s) {
   const status = $("status"); status.replaceChildren();
   $("currentVersion").textContent = s.version;
   row(status, t("running"), when(s.startedAt));
-  row(status, t("connection"), s.paused ? t("paused") : t("active"), s.paused ? "bad" : "ok");
+  const uploadState = s.setupNeeded ? t("notSetUp") : s.paused ? t("paused") : t("active");
+  row(status, t("connection"), uploadState, s.setupNeeded || s.paused ? "bad" : "ok");
   row(status, t("queued"), s.queued);
   row(status, t("rejected"), s.rejectedFiles, s.rejectedFiles ? "bad" : "");
   row(status, t("received"), s.received);
@@ -173,7 +176,7 @@ function render(s) {
   row(status, t("uploaded"), s.uploaded);
   row(status, t("lastSuccess"), when(s.lastSuccess));
   row(status, t("lastError"), s.lastError || "-", s.lastError ? "bad" : "muted");
-  row(status, t("token_"), s.tokenPrefix);
+  row(status, t("token_"), s.tokenPrefix || t("notSet"), s.tokenPrefix ? "" : "bad");
   if (s.foreignHost) row(status, t("foreignHost"), s.foreignHost, "bad");
   const machine = $("machine"); machine.replaceChildren();
   if (!s.addresses.length) row(machine, t("host"), t("noAddress"));
@@ -181,11 +184,13 @@ function render(s) {
   row(machine, t("portLabel"), s.port);
   row(machine, t("aetLabel"), s.aet);
   $("setup").hidden = !s.setupNeeded;
+  document.querySelector('label[for="token"]').textContent = s.setupNeeded ? t("token_") : t("token");
   $("problem").hidden = !s.problem;
   $("problem").firstChild.textContent = s.problem ? t("problemLabel") + s.problem : "";
   $("autostartRow").hidden = !s.canAutostart;
   $("autostart").checked = s.autostart;
   if (!filled) {
+    if (s.setupNeeded) $("token").focus();
     $("url").value = s.url; $("aet").value = s.aet; $("port").value = s.port;
     $("maxParallel").value = s.maxParallel; $("logLevel").value = s.logLevel; $("spool").value = s.spool;
     $("uiPort").value = s.uiPort; $("allowedIps").value = s.allowedIps;
