@@ -59,6 +59,7 @@
   </p>
 </fieldset>
 
+
 <details>
   <summary data-i18n="advanced">Advanced</summary>
   <fieldset>
@@ -74,15 +75,18 @@
     <tr id="autostartRow" hidden><td valign="top"><label for="autostart" data-i18n="autostart">Start when I log in</label></td><td><input id="autostart" type="checkbox"></td></tr>
     </table>
     <p>
+      <button id="saveAdvanced" data-i18n="save">Save and restart</button>
       <button id="retry" data-i18n="retry">Retry rejected files</button>
       <button id="reset" data-i18n="reset">Remove saved settings</button>
     </p>
+    <p id="advancedMessage" role="status"></p>
   </fieldset>
-  <fieldset>
-    <legend data-i18n="logHeading">Log</legend>
-    <textarea id="log" rows="14" cols="120" readonly wrap="off"></textarea>
-    <p><button id="copyLog" data-i18n="copyLog">Copy log</button></p>
-  </fieldset>
+</details>
+
+<details>
+  <summary data-i18n="logHeading">Log</summary>
+  <textarea id="log" rows="14" cols="120" readonly wrap="off"></textarea>
+  <p><button id="copyLog" data-i18n="copyLog">Copy log</button></p>
 </details>
 <script>
 const text = {
@@ -212,42 +216,43 @@ function formValues() {
            maxBackoff: Number($("maxBackoff").value) };
 }
 
-async function waitForRestart(doneMessage, newPort) {
+async function waitForRestart(doneMessage, newPort, target) {
   filled = false;
   if (newPort && String(newPort) !== location.port) {
-    say(doneMessage, "ok");
+    say(doneMessage, "ok", target);
     setTimeout(() => { location.href = "http://127.0.0.1:" + newPort + "/"; }, 1500);
     return;
   }
   for (let i = 0; i < 40; i++) {
     await new Promise(resolve => setTimeout(resolve, 750));
-    try { const r = await fetch("/api/status"); if (r.ok) { render(await r.json()); say(doneMessage, "ok"); return; } } catch (e) { /* still restarting */ }
+    try { const r = await fetch("/api/status"); if (r.ok) { render(await r.json()); say(doneMessage, "ok", target); return; } } catch (e) { /* still restarting */ }
   }
 }
 
-$("save").onclick = async () => {
-  const values = formValues();
-  const answer = await call("/api/settings", values);
+async function save(target) {
+  const answer = await call("/api/settings", formValues(), target);
   if (answer) {
-    say(t("saved")); $("token").value = "";
-    await waitForRestart(t("back"), answer.uiPort);
+    say(t("saved"), "", target); $("token").value = "";
+    await waitForRestart(t("back"), answer.uiPort, target);
   }
-};
+}
+$("save").onclick = () => save("message");
+$("saveAdvanced").onclick = () => save("advancedMessage");
 $("check").onclick = async () => {
   const data = await call("/api/check", formValues());
   if (data) say(data.message, data.ok ? "ok" : "bad");
 };
 $("autostart").onchange = async () => {
-  await call("/api/autostart", { enabled: $("autostart").checked });
+  await call("/api/autostart", { enabled: $("autostart").checked }, "advancedMessage");
   refresh();
 };
 $("retry").onclick = async () => {
-  const data = await call("/api/retry-rejected");
-  if (data) { say(t("retried") + data.requeued, "ok"); refresh(); }
+  const data = await call("/api/retry-rejected", undefined, "advancedMessage");
+  if (data) { say(t("retried") + data.requeued, "ok", "advancedMessage"); refresh(); }
 };
 $("reset").onclick = async () => {
   if (!confirm(t("confirmReset"))) return;
-  if (await call("/api/settings/reset")) { say(t("resetDone")); await waitForRestart(t("back")); }
+  if (await call("/api/settings/reset", undefined, "advancedMessage")) { say(t("resetDone"), "", "advancedMessage"); await waitForRestart(t("back"), undefined, "advancedMessage"); }
 };
 
 async function checkForUpdate(announce) {
